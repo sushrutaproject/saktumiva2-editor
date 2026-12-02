@@ -4,8 +4,9 @@
 
 * **Verses are shown one pāda per line.** In the centre panel a caesura (`<caesura/>`) now starts a new line,
   flush left, in place of the faint vertical bar. Where an edition puts a caesura between pādas, each pāda has
-  a line of its own; where it puts one between half-verses, each half-verse has. Nothing changes in the TEI, in Edit text (where the
-  caesura is still a grey box that can be deleted), in the apparatus or in the witnesses panel.
+  a line of its own; where it puts one between half-verses, each half-verse has. Nothing changes in the TEI,
+  in Edit text (where the caesura is still a grey box that can be deleted), in the apparatus or in the
+  witnesses panel.
 
 ## 0.6.7 (19 November 2026)
 

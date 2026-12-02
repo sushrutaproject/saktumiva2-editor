@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.8 (1 December 2026)
 
 * **Verses are shown one pāda per line.** In the centre panel a caesura (`<caesura/>`) now starts a new line,
   flush left, in place of the faint vertical bar. Where an edition puts a caesura between pādas, each pāda has

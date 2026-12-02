@@ -7,6 +7,11 @@
   a line of its own; where it puts one between half-verses, each half-verse has. Nothing changes in the TEI,
   in Edit text (where the caesura is still a grey box that can be deleted), in the apparatus or in the
   witnesses panel.
+* **Saktumiva updated.** New normalizations **i + i** and **u + u** (*i i*, *ī i* etc. read as *ī*; *u u*, *ū u*
+  etc. as *ū*); “ignore punctuation” also ignores ꣸; “final nasal variants” and “ñcch/nś” were refined.
+  Saktumiva no longer has the normalization **final i** (*iti atra* read as *ity atra*): where it is ticked in
+  Settings it now does nothing. **i/y + vowel**, which reads *ity atra* as *iti atra*, still equates the two
+  spellings. Existing alignment files stay valid.
 
 ## 0.6.7 (19 November 2026)
 

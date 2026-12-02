@@ -72,6 +72,9 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: v
 .chip::before { content: attr(data-label); }
 .chip { font: 12px var(--sans); color: var(--muted); user-select: none; }
 .chip.caesura::before { content: "|"; color: var(--line); font-size: 20px; padding: 0 .35em; }
+/* In the passage a caesura starts a new line: each pāda (or half-verse) on a line of its own, flush left.
+   The caesura stays in the page (as a line break), so the text ↔ TEI mapping is unchanged. */
+.passage .chip.caesura::before { content: "\A"; white-space: pre; padding: 0; }
 .chip.anchor { color: var(--accent); font-weight: 700; vertical-align: super; font-size: 11px; cursor: pointer; padding: 0 1px; }
 .chip.gap, .chip.metamark { background: var(--chip); border-radius: 3px; padding: 0 3px; }
 .chip.pb { background: var(--chip); border-radius: 3px; padding: 0 4px; vertical-align: middle; }

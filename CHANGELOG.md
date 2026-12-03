@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.9 (unreleased)
+## 0.6.9 (2 December 2026)
 
 * **The text can be shown in Devanagari.** A new button **अ** next to A− A A+ (or the key **D**) switches the
   reading text between IAST and Devanagari: the centre panel, the lemmata and readings of the apparatus, the

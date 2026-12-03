@@ -410,7 +410,8 @@ Its parts:
 
 Make the screen fit your way of working: the **☰** button at the far left (or the [ key) hides and shows the
 passage list, and the **☰** at the far right (or the ] key) the witnesses. **A− A A+** above the text (or
-Ctrl+−, Ctrl+0, Ctrl++) change the size of the text. The editor remembers these choices, and the order of the
+Ctrl+−, Ctrl+0, Ctrl++) change the size of the text, and **अ** (or the D key) shows it in Devanagari; the files
+stay in IAST, and Edit text and TEI source always show IAST. The editor remembers these choices, and the order of the
 witnesses, the next time you start it.
 
 If your edition's header contains a stemma (a `<stemma format="nexml">`, as SplitsTree6 and Saktumiva write it), a

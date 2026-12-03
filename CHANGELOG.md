@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.9 (unreleased)
+
+* **The text can be shown in Devanagari.** A new button **अ** next to A− A A+ (or the key **D**) switches the
+  reading text between IAST and Devanagari: the centre panel, the lemmata and readings of the apparatus, the
+  witnesses panel and the passage list. Only the display changes: the TEI files stay in IAST, and nothing in
+  Devanagari is ever saved. Sigla, ids and anything marked with another language (`xml:lang="en"` trailers and
+  notes) stay as they are. Edit text, TEI source and Correct alignment always show IAST; leaving them brings
+  Devanagari back. Clicking a word still opens its apparatus entry, and Add note still goes after the selected
+  word and quotes it in IAST. The setting is remembered, like the text size.
+* The conversion is the editor's own, for Sanskrit: *e* and *o* are long, *ḷ* is the vowel ऌ, *'* is the avagraha,
+  *|* and *||* are daṇḍas, digits become Devanagari digits. A word divided by markup (`kapittha<unclear>vilva</unclear>…`)
+  is converted as a whole, so vowel signs and conjuncts stay attached; where markup begins or ends inside an
+  akṣara, the whole akṣara is shown with the part where it starts.
+* The Devanagari is set in Noto Serif Devanagari where it is installed (then Siddhanta, Sanskrit 2003).
+
 ## 0.6.8 (1 December 2026)
 
 * **Verses are shown one pāda per line.** In the centre panel a caesura (`<caesura/>`) now starts a new line,

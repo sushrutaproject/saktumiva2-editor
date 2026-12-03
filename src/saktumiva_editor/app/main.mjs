@@ -7,6 +7,7 @@ import { setupMenu, checkForUpdates, showAbout } from './common.mjs';
 import { findStemmata, layoutTree, renderSVG, sigla as stemmaSigla } from './stemma.mjs';
 import { buildNexus } from './nexus.mjs';
 import { clickSelect, sortByDoc, selectionLabel, encodeSession, decodeSession } from './multi.mjs';
+import { deva, devaPieces } from './deva.mjs';
 import { mergeInFile, splitInFile, findPassage, textNodesOf, snapOffset, offsetPlace, offsetToCount,
          alignedParts, locateParts, validId } from './restructure.mjs';
 
@@ -204,10 +205,11 @@ function renderList() {
                           'aria-selected': String(sel || id === S.current), onclick: e => listClick(e, id)},
       h('input', {type: 'checkbox', class: 'pcheck', tabindex: '-1', 'aria-label': `Show ${id} with the others`, checked: sel || (S.several && id === S.current),
                   title: 'Show this passage together with the others (or Ctrl-click / Cmd-click the passage)'}),
-      h('span', {class: 'pid'}, shortId(id)), h('span', {class: 'pwords'}, words),
+      h('span', {class: 'pid'}, shortId(id)), h('span', {class: 'pwords'}, shown(words)),
       h('span', {class: 'mark' + (dirty.has(id) ? ' dirty' : ''), title: 'unsaved changes'})));
   }
   box.replaceChildren(frag);
+  markScript(box);
   box.classList.toggle('several', S.several);
   box.querySelector('.current')?.scrollIntoView({block: 'nearest'});
   updateSeveralButton();
@@ -377,6 +379,47 @@ const CHIP = {
 const MUTED = new Set(['trailer', 'label', 'head', 'note']);
 const SPANCLASS = {pc: 'pc', unclear: 'unclear', sic: 'sic', damage: 'damage', supplied: 'supplied', surplus: 'surplus', foreign: 'foreign'};
 
+// ---------------------------------------------------------------- script of the reading text (display only)
+// The TEI is in IAST. With Devanagari chosen, the reading text is converted for display, in read mode only:
+// Edit text, TEI source and the aligner show IAST. In the centre panel each HTML text node keeps its TEI
+// text node (S.t2h / S.h2t); S.off translates offsets between the two (TEI: IAST, shown: Devanagari).
+const devaOn = () => S.prefs?.script === 'deva' && S.mode === 'read';
+const shown = s => devaOn() ? deva(s) : s;
+const markScript = el => el.classList.toggle('deva', devaOn());
+const sourceOff = (hn, j) => S.off?.get(hn)?.toSource(j) ?? j;
+// an offset in a TEI text node -> in its HTML text node; dir -1 / 1 moves to the start / end of the akṣara
+function shownOff(hn, i, dir = 0) {
+  const p = S.off?.get(hn);
+  if (!p) return i;
+  let j = p.toShown(i);
+  if (dir < 0) while (j > 0 && !p.bound(j)) j--;
+  else if (dir > 0) while (j < hn.data.length && !p.bound(j)) j++;
+  return j;
+}
+const xmlLang = el => el.getAttributeNS('http://www.w3.org/XML/1998/namespace', 'lang') || el.getAttribute('xml:lang') || '';
+// only Sanskrit is converted: text in an element with another xml:lang (en, la, hi-Dev …) is left alone
+// (only a lang set inside root counts: the page itself is lang="en")
+const isSanskrit = (t, root) => { const el = t.parentElement.closest('[lang]'); return !el || !root.contains(el) || el === root || /^sa(-|$)/i.test(el.lang); };
+// Convert the text nodes under root (those that keep() accepts) to Devanagari, a line or paragraph at a
+// time, so that a word divided between spans is converted whole. -> Map(text node -> offset translation)
+function toDevanagari(root, keep = () => true) {
+  const groups = [];
+  let cur = null, curBlock;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) {
+    const t = w.currentNode;
+    if (!keep(t) || !isSanskrit(t, root)) { cur = null; continue; }
+    const block = t.parentElement.closest('div');
+    if (!cur || block !== curBlock) { cur = []; groups.push(cur); curBlock = block; }
+    cur.push(t);
+  }
+  const off = new Map();
+  for (const g of groups) devaPieces(g.map(t => t.data)).forEach((p, k) => { g[k].data = p.text; off.set(g[k], p); });
+  return off;
+}
+// in the centre panel: the edition's text, not notes or the headings of the several-passages view
+const passageKeep = t => S.h2t.has(t) && !t.parentElement.closest('.note, .mhead');
+
 function renderTEI(node, anchorLabels) {
   if (node.nodeType === 3) {
     const t = document.createTextNode(node.data);
@@ -401,6 +444,8 @@ function renderTEI(node, anchorLabels) {
   else if (n === 'p') el = h('div', {class: 'p'});
   else if (MUTED.has(n)) el = h('div', {class: n});
   else el = h('span', {class: SPANCLASS[n] || `tei-${n}`, title: ['unclear', 'sic', 'damage', 'supplied', 'surplus'].includes(n) ? n : null});
+  const lang = xmlLang(node);
+  if (lang) el.lang = lang;   // English trailers and notes stay as they are in Devanagari
   for (const c of node.childNodes) { const r = renderTEI(c, anchorLabels); if (r) el.append(r); }
   return el;
 }
@@ -421,7 +466,8 @@ function passageHeading(id, cls) {
 function renderPassage() {
   const box = $('#passage');
   box.classList.remove('editing');
-  S.t2h = new Map(); S.h2t = new Map();
+  S.t2h = new Map(); S.h2t = new Map(); S.off = new Map();
+  markScript(box);
   if (isMulti()) {
     box.replaceChildren(...S.selection.map(id => {
       const el = S.byId.get(id);
@@ -429,12 +475,14 @@ function renderPassage() {
         !el ? h('p', {class: 'muted'}, 'Passage not found.')
           : el.textContent.trim() ? renderTEI(el, anchorLabelsFor(el)) : h('p', {class: 'muted empty'}, '(no text)'));
     }));
+    if (devaOn()) S.off = toDevanagari(box, passageKeep);
     paintHighlights();
     return;
   }
   const el = S.byId.get(S.current);
   if (!el) { box.replaceChildren(h('p', {class: 'muted'}, 'Passage not found.')); return; }
   box.replaceChildren(renderTEI(el, anchorLabelsFor(el)));
+  if (devaOn()) S.off = toDevanagari(box, passageKeep);
   paintHighlights();
 }
 
@@ -615,7 +663,7 @@ function apparatusContent(id, res) {
     nodes.push(renderApp(app, i, id));
   });
   for (const om of omissions) for (const app of [...om.children]) nodes.push(h('div', {class: 'app'}, h('span', {class: 'muted'}, 'Long omission: '),
-     h('span', {class: 'lem'}, readingText(app.querySelector('lem'))), h('span', {class: 'bracket'}, ' ] om. '), h('span', {class: 'sig'}, sigla(app.querySelector('rdg')?.getAttribute('wit')))));
+     h('span', {class: 'lem'}, shown(readingText(app.querySelector('lem')))), h('span', {class: 'bracket'}, ' ] om. '), h('span', {class: 'sig'}, sigla(app.querySelector('rdg')?.getAttribute('wit')))));
   const legend = res.listWit ? [...res.listWit.querySelectorAll(':scope > witness')].map(w => `${w.getAttribute('xml:id') || xmlid(w)} = ${w.querySelector('expan')?.textContent.trim() || ''}`) : [];
   if (res.warnings?.length) nodes.push(h('p', {class: 'muted'}, 'Collation warnings: ' + res.warnings.join('; ')));
   if (res.source === 'file' && res.corrected && res.compat && !res.compat.ok) nodes.unshift(h('p', {class: 'muted'}, 'Your corrected alignment was made with other collation settings (' + res.compat.why.join('; ') + '). It is used as it is.'));
@@ -631,6 +679,7 @@ function showApparatus(id, res) {
   $('#btn-align').disabled = !res.alignXML || S.mode !== 'read';
   if (c.legend.length) c.nodes.push(h('div', {class: 'legend'}, c.legend.join(' · ')));
   box.replaceChildren(...c.nodes);
+  markScript(box);
   paintHighlights();
 }
 
@@ -655,6 +704,7 @@ function showApparatusGroup(id, res) {
   const c = apparatusContent(id, res);
   S.appRanges = [...S.appRanges.filter(a => a.pid !== id), ...c.ranges];
   g.replaceChildren(...c.nodes);
+  markScript($('#apparatus'));
   setMultiStatus(id, c.status || (res.none ? 'not collated' : ''), 'ok');
   for (const l of c.legend) multiLegend.set(l.split(' = ')[0], l);
   const lg = $('#multi-legend');
@@ -703,7 +753,7 @@ function renderApp(app, i, pid) {
   const lemGrp = kids.find(k => k.localName === 'rdgGrp' && k.getAttribute('type') === 'lemma');
   const lem = lemGrp ? lemGrp.querySelector('lem') : kids.find(k => k.localName === 'lem');
   const lemWits = lemGrp ? lemGrp.getAttribute('select') : lem?.getAttribute('wit');
-  div.append(h('span', {class: 'lem'}, readingText(lem || app)), ' ', h('span', {class: 'sig'}, sigla(lemWits)), h('span', {class: 'bracket'}, ' ]'));
+  div.append(h('span', {class: 'lem'}, shown(readingText(lem || app))), ' ', h('span', {class: 'sig'}, sigla(lemWits)), h('span', {class: 'bracket'}, ' ]'));
   const minor = [];
   if (lemGrp) for (const r of lemGrp.querySelectorAll('rdg')) minor.push(r);
   let first = true;
@@ -735,7 +785,7 @@ function showInText(key) {
 function renderRdg(rdg, wits, appIndex, small = false, pid = S.current) {
   const txt = readingText(rdg);
   const span = h('span', {class: 'rdg', title: 'Witnesses: ' + sigla(wits), 'data-wits': sigla(wits)},
-    txt ? txt : h('span', {class: 'om'}, 'om.'), ' ', h('span', {class: 'sig'}, sigla(wits)));
+    txt ? shown(txt) : h('span', {class: 'om'}, 'om.'), ' ', h('span', {class: 'sig'}, sigla(wits)));
   if (S.mode === 'read') span.append(h('button', {class: 'use', title: txt ? 'Put this reading in the text' : 'Remove the lemma from the text (follow the omission)',
     onclick: e => { e.stopPropagation(); acceptReading(pid, appIndex, rdg, sigla(wits)); }}, txt ? 'use' : 'omit'));
   return span;
@@ -779,7 +829,7 @@ function toHtmlRange(r) {
   const s = S.t2h.get(r.startContainer), e = S.t2h.get(r.endContainer);
   if (!s || !e) return null;
   const hr = new Range();
-  try { hr.setStart(s, r.startOffset); hr.setEnd(e, r.endOffset); } catch { return null; }
+  try { hr.setStart(s, shownOff(s, r.startOffset, -1)); hr.setEnd(e, shownOff(e, r.endOffset, 1)); } catch { return null; }
   return hr;
 }
 function paintHighlights(focusIndex = focused) {
@@ -812,9 +862,10 @@ $('#passage').addEventListener('click', e => {
   if (!tn) return;
   // The caret lies between two letters. Where one lemma follows another without a space (two parts of a
   // compound), it lies at the end of one and the start of the next: go by the letter that was clicked.
-  const ci = letterAt(node, off, e.clientX, e.clientY);
-  const hit = (ci !== null && S.appRanges.find(({range}) => range && range.isPointInRange(tn, ci) && range.isPointInRange(tn, ci + 1)))
-    || S.appRanges.find(({range}) => range && range.isPointInRange(tn, Math.min(off, tn.data.length)));
+  // (Offsets in the HTML text node are translated to the TEI's: they differ when the text is shown in Devanagari.)
+  const hi = letterAt(node, off, e.clientX, e.clientY), ci = hi === null ? null : sourceOff(node, hi);
+  const hit = (ci !== null && S.appRanges.find(({range}) => range && range.isPointInRange(tn, ci) && range.isPointInRange(tn, Math.min(ci + 1, tn.data.length))))
+    || S.appRanges.find(({range}) => range && range.isPointInRange(tn, Math.min(sourceOff(node, off), tn.data.length)));
   if (hit) {
     focusApp(hit.key, true);
     reveal(document.querySelector(`.app[data-key="${CSS.escape(hit.key)}"]`));
@@ -1022,9 +1073,23 @@ function teiPointFromSelection() {
   }
   const tn = S.h2t.get(node);
   if (!tn) return null;
+  off = sourceOff(node, off);
   // snap to the end of the word
   while (off < tn.data.length && /\S/.test(tn.data[off]) && !/[|।॥]/.test(tn.data[off])) off++;
-  return {node: tn, offset: off, text: r.toString().replace(/\s+/g, ' ').trim()};
+  return {node: tn, offset: off, text: teiTextOf(r).replace(/\s+/g, ' ').trim()};
+}
+// the TEI (IAST) text of a range in the reading view: what is selected, as it is written in the file
+function teiTextOf(r) {
+  if (!S.off?.size) return r.toString();
+  let out = '';
+  const w = document.createTreeWalker($('#passage'), NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) {
+    const t = w.currentNode, tn = S.h2t.get(t);
+    if (!r.intersectsNode(t)) continue;
+    const a = t === r.startContainer ? r.startOffset : 0, b = t === r.endContainer ? r.endOffset : t.data.length;
+    out += tn ? tn.data.slice(sourceOff(t, a), sourceOff(t, b)) : t.data.slice(a, b);
+  }
+  return out;
 }
 
 let noteCtx = null;
@@ -1164,7 +1229,7 @@ function witHTML(node, into) {
     else if (n === 'caesura') into.append(h('span', {class: 'chip caesura'}));
     else if (n === 'lb' || n === 'cb') { /* line/column breaks: whitespace, if any, is already in the text */ }
     else if (n === 'l') { const d = h('div'); witHTML(c, d); into.append(d); }
-    else { const s = h('span', {class: SPANCLASS[n] || ''}); witHTML(c, s); into.append(s); }
+    else { const s = h('span', {class: SPANCLASS[n] || ''}); const l = xmlLang(c); if (l) s.lang = l; witHTML(c, s); into.append(s); }
   }
 }
 // ---------------------------------------------------------------- layout: side panels and text size
@@ -1184,7 +1249,26 @@ function applyLayoutPrefs() {
   const size = Math.min(TEXT_SIZE.max, Math.max(TEXT_SIZE.min, Number(p.textSize) || TEXT_SIZE.normal));
   document.documentElement.style.setProperty('--text-size', size + 'px');
   $('#btn-text-reset').title = `Normal text size (now ${size}px)`;
+  const dv = p.script === 'deva', bs = $('#btn-script');
+  bs.setAttribute('aria-pressed', String(dv));
+  bs.textContent = dv ? 'a' : 'अ';
+  bs.title = dv ? 'Show the text in IAST (D)' : 'Show the text in Devanagari (D)';
 }
+// IAST / Devanagari: for reading only, the files stay in IAST
+function toggleScript() {
+  if (S.mode !== 'read') { toast('Finish or cancel the current edit first.', true); return; }
+  savePrefs({script: S.prefs?.script === 'deva' ? 'iast' : 'deva'});
+  applyLayoutPrefs();
+  renderPassage(); renderWitnesses(); renderList();
+  if (isMulti()) {
+    for (const id of S.selection) { const r = S.results.get(id); if (r && r.hash === serializeEl(S.byId.get(id))) showApparatusGroup(id, r.res); }
+  } else {
+    const r = S.results.get(S.current);
+    if (r && r.hash === serializeEl(S.byId.get(S.current))) showApparatus(S.current, r.res);
+  }
+  focusApp(null, false);
+}
+$('#btn-script').addEventListener('click', toggleScript);
 function setTextSize(delta) {
   const now = Number(S.prefs?.textSize) || TEXT_SIZE.normal;
   const size = delta === 0 ? TEXT_SIZE.normal : Math.min(TEXT_SIZE.max, Math.max(TEXT_SIZE.min, now + delta));
@@ -1274,7 +1358,7 @@ function renderWitnessesMulti() {
     if (present < ids.length) head.append(h('span', {class: 'muted wcount'}, `${present} of ${ids.length}`));
     const segs = ids.map((id, k) => {
       const t = h('div', {class: 'wtext'});
-      if (els[k]) witHTML(els[k], t); else t.append(h('span', {class: 'muted'}, 'not in this witness'));
+      if (els[k]) { witHTML(els[k], t); if (devaOn()) toDevanagari(t); } else t.append(h('span', {class: 'muted'}, 'not in this witness'));
       return h('div', {class: 'wseg', 'data-id': id},
         h('button', {class: 'wid mopen', title: `Open ${id} alone (to correct ${w.siglum}’s transcription of it: “edit”)`, onclick: () => openPassage(id)}, id), t);
     });
@@ -1285,6 +1369,7 @@ function renderWitnessesMulti() {
   if (S.badFiles.length) box.append(h('p', {class: 'error'}, 'Not loaded: ' + S.badFiles.map(b => b.file).join(', ') + ' (see Settings).'));
 }
 function renderWitnesses() {
+  markScript($('#witnesses'));
   if (isMulti()) { renderWitnessesMulti(); return; }
   const box = $('#witnesses');
   const id = S.current;
@@ -1297,7 +1382,7 @@ function renderWitnesses() {
     if (pb && w.manifest && pb.getAttribute('facs')) {
       head.append(h('button', {title: 'Show the manuscript page', onclick: () => showImage(w, pb)}, `image ${pb.getAttribute('n') || ''}`));
     } else if (pb) head.append(h('span', {class: 'muted'}, pb.getAttribute('n') || ''));
-    const t = h('div', {class: 'wtext'}); witHTML(el, t);
+    const t = h('div', {class: 'wtext'}); witHTML(el, t); if (devaOn()) toDevanagari(t);
     const box = h('div', {class: 'wit', 'data-siglum': w.siglum}, head, t);
     head.append(h('button', {title: `Correct ${w.siglum}'s transcription of this passage`, onclick: () => editWitness(w, el, box)}, 'edit'));
     witnessDrag(box, w.siglum);
@@ -1357,6 +1442,7 @@ function startAligner() {
   $('#aligner').hidden = false;
   $('#reading-tools').style.visibility = 'hidden';
   $('#btn-align').disabled = true;
+  if (S.prefs?.script === 'deva') renderPassage();   // the text above the aligner in IAST, as in the aligner
   renderAligner();
   updateStatus();
   $('#aligner').scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -1433,6 +1519,7 @@ function endAligner() {
   S.mode = 'read'; AL = null;
   $('#aligner').hidden = true;
   $('#reading-tools').style.visibility = '';
+  if (S.prefs?.script === 'deva') renderPassage();
   updateStatus();
   const r = S.results.get(S.current);
   if (r) showApparatus(S.current, r.res); else collateCurrent();
@@ -1530,6 +1617,7 @@ function startEdit() {
   CSS.highlights?.clear();
   const box = $('#passage');
   box.classList.add('editing');
+  markScript(box);
   const lines = editableLines(el);
   const rows = [];
   const model = lines.map(L => {
@@ -1661,6 +1749,7 @@ function startSource() {
   $('#source-text').value = serializeEl(el);
   $('#source-box').hidden = false;
   $('#reading-tools').style.visibility = 'hidden';
+  if (S.prefs?.script === 'deva') renderPassage();
   updateStatus();
   $('#source-text').focus();
 }
@@ -2530,7 +2619,8 @@ document.addEventListener('keydown', e => {
   if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); go(-1); return; }
   if (e.key === 'e' && !e.ctrlKey && !e.altKey) { e.preventDefault(); startEdit(); return; }
   if (e.key === 'a' && !e.ctrlKey && !e.altKey) { e.preventDefault(); startAligner(); return; }
-  if (e.key === 'n' && !e.ctrlKey && !e.altKey) { e.preventDefault(); openNoteDialog({point: teiPointFromSelection()}); }
+  if (e.key === 'n' && !e.ctrlKey && !e.altKey) { e.preventDefault(); openNoteDialog({point: teiPointFromSelection()}); return; }
+  if (e.key === 'd' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); toggleScript(); }
 });
 window.addEventListener('beforeunload', e => { if (S.log.length || (S.mode === 'align' && AL?.hist.length)) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -2541,5 +2631,5 @@ load().catch(e => {
 });
 
 // expose for testing in the browser console
-window.__editor = {S, save, buildRaw, showSeveral, openPassage, get AL() { return AL; },
+window.__editor = {S, save, buildRaw, showSeveral, openPassage, toggleScript, get AL() { return AL; },
   get SP() { return SP; }, setSplitOffset};

@@ -1,0 +1,108 @@
+import io
+import zipfile
+
+import pytest
+
+from saktumiva_editor import pdfexport
+from test_server import setup_and_open
+
+# A chapter as app/pdfexport.mjs sends it: each lemma between an <anchor type="lemma"> and its <app>.
+CHAPTER = '''<TEI xmlns="http://www.tei-c.org/ns/1.0"><text><body><div n="3"><head>[Śārīrasthāna]</head>
+<div n="5"><head>[Adhyāya 5]</head><note xml:lang="en">A draft &amp; no more.</note>
+<lg xml:id="SS.3.5.1"><l>athātaḥ <anchor type="lemma" n="a1"/>śārīram<app corresp="a1"><lem wit="#A">śārīram</lem><rdg wit="#H">śārītam</rdg></app> vyākhyāsyāmaḥ ||</l>
+  <trailer xml:lang="en">[cf. 1938 ed. 3.5.1]</trailer></lg>
+<lg xml:id="SS.3.5.2"><anchor type="lemma" n="b0"/><app corresp="b0"><lem/><rdg wit="#A">yathovāca bhagavān</rdg></app><l/></lg>
+<lg xml:id="SS.3.5.3"><l>garbha ity <anchor type="lemma" n="c1"/>ucyate<app corresp="c1"><lem wit="#H">ucyate</lem><rdg wit="#A"/></app> |
+  nāsā<anchor type="lemma" n="c2"/>civuka<app corresp="c2"><lem wit="#H" subtype="infix">civuka</lem><rdg wit="#A">cibuka</rdg><rdg wit="#Kac">civu<unclear>ka</unclear></rdg></app>grīvā
+  <anchor type="lemma" n="c3"/>tam<app corresp="c3"><lem>tam</lem><rdg wit="#H">ta</rdg></app> acetanam ||<anchor xml:id="SS.3.5.3-n1"/></l></lg>
+<lg xml:id="SS.3.5.4"><l>tasmāc ciravinaṣṭe 'pi tvagmāṃse tu śarīriṇāṃ | <caesura/> asthīni na vinaśyanti ||</l></lg>
+</div></div></body></text>
+<standOff type="Note" corresp="#SS.3.5.3"><note target="#SS.3.5.3-n1">Read <foreign xml:lang="sa">tam eva</foreign> with ``care''.</note></standOff>
+</TEI>'''
+
+
+def latex(**opts):
+    return pdfexport.to_latex(CHAPTER, {'separate': ['A'], 'title': 'Critical edition of\nŚārīrasthāna 5', **opts})
+
+
+def test_text_apparatus_and_notes():
+    tex, info = latex(runningHead='The Nepalese Suśrutasaṃhitā', separateLabel='Variants from Su 1938')
+    assert info == {'passages': 3, 'loose': 0}
+    assert r'\newcommand{\EdSeparateLabel}{Variants from Su 1938}' in tex
+    assert r'Critical edition of\\ Śārīrasthāna 5' in tex
+    assert r'\emph{A draft \& no more.}' in tex
+    # the lemma is from A against the manuscript: both are named in the manuscripts' layer.
+    # Its final m is written with the next word; the passage number and the margin close the passage.
+    assert r'athātaḥ \edtext{śārīra}{\lemma{śārīram}\Afootnote{\sig{A}; śārītam \sig{H}.}}mvyākhyāsyāmaḥ //1//\EdMargin{3.5.1}' in tex
+    # a witness with a layer of its own; an omission; part of a compound; a reading before correction
+    assert r'\edtext{tyucyate}{\lemma{ucyate}\Dfootnote{\omit\ \sig{A}.}} /' in tex
+    assert r'\lemma{°civuka°}\Afootnote{civu\uwave{ka} \sig[ac]{K}.}\Dfootnote{cibuka \sig{A}.}' in tex
+    # no witness has the lemma: an emendation
+    assert r'\lemma{tam}\Afootnote{\emended; ta \sig{H}.}' in tex
+    # the note follows the number; Sanskrit in it is set in Devanagari
+    assert r'//3//\Note{Read \textsanskrit{tameva} with “care”.}' in tex
+    # what a witness has where the edition has nothing is noted on the next passage
+    assert r'\pstart' + '\n' + r'\edtext{}{\lemma{\inserted}\Dfootnote{yathovāca bhagavān \sig{A}.}}garbha' in tex
+    # a verse: one line for each part, the avagraha joined to the word before
+    assert '\\begin{sloka}\ntasmācciravinaṣṭe\'pi tvagmāṃse tu śarīriṇāṃ /\\\\\nasthīni na vinaśyanti //4//\n\\end{sloka}' in tex
+
+
+def test_one_layer_and_words_apart():
+    tex, _ = pdfexport.to_latex(CHAPTER, {'joinWords': False, 'numbers': False})
+    assert r'\Dfootnote' not in tex and r'\EdSeparateLabel' not in tex
+    assert r'\edtext{śārīram}{\lemma{śārīram}\Afootnote{śārītam \sig{H}.}} vyākhyāsyāmaḥ //\EdMargin{3.5.1}' in tex
+
+
+def test_entry_whose_lemma_is_not_between_anchor_and_app():
+    xml = CHAPTER.replace('<anchor type="lemma" n="c1"/>', '')
+    tex, info = pdfexport.to_latex(xml, {'separate': ['A']})
+    assert info['loose'] == 1
+    assert r'\edtext{}{\lemma{ucyate}\Dfootnote{\omit\ \sig{A}.}}' in tex
+
+
+def test_source_zip():
+    tex, _ = latex()
+    z = zipfile.ZipFile(io.BytesIO(pdfexport.source_zip('SS.3.5', tex)))
+    assert sorted(z.namelist()) == ['README.txt', 'RomDev.tec', 'SS.3.5.tex', 'Sanskrit2003.ttf', 'saktumiva-edition.sty', 'sanskrit-hyphenations.tex']
+    assert z.read('SS.3.5.tex').decode() == tex
+    assert 'Tiro' not in z.read('README.txt').decode()
+
+
+def test_font():
+    tex, _ = latex()
+    assert 'EdDevanagariFont' not in tex   # the style file's own: Sanskrit 2003
+    tex, _ = latex(font='Tiro Devanagari Sanskrit')
+    assert r'\newcommand{\EdDevanagariFont}{Tiro Devanagari Sanskrit}' in tex
+    readme = zipfile.ZipFile(io.BytesIO(pdfexport.source_zip('SS.3.5', tex, 'Tiro Devanagari Sanskrit'))).read('README.txt').decode()
+    assert 'Tiro Devanagari Sanskrit' in readme and 'has to be installed' in readme
+    why = pdfexport.explain('! Package fontspec Error: The font "No Such" cannot be\n(fontspec) found;')
+    assert pdfexport.font_missing(why) and not pdfexport.font_missing('XeLaTeX made no PDF.') and not pdfexport.font_missing(None)
+
+
+def test_explain():
+    assert 'Sanskrit 2003' in pdfexport.explain('! Package fontspec Error: The font "Sanskrit 2003" cannot be\n(fontspec) found;')
+    assert 'reledmac.sty' in pdfexport.explain("! LaTeX Error: File `reledmac.sty' not found.")
+    assert pdfexport.explain('a\n! Undefined control sequence.\nl.5 \\foo\n').startswith('! Undefined control sequence.')
+
+
+def test_without_xelatex_the_source_is_offered(server, rasendra, monkeypatch):
+    setup_and_open(server, rasendra / 'chapter1')
+    monkeypatch.setattr(pdfexport, 'find_xelatex', lambda: None)
+    st, r = server.post('/api/export-pdf', {'xml': CHAPTER, 'name': 'SS 3/5', 'options': {'separate': ['A']}})
+    assert st == 200 and r['ok'] and r['kind'] == 'zip' and r['noTeX'] and r['file'] == 'SS_3_5-latex.zip'
+    st, data = server.get('/api/export-file?name=' + r['file'])
+    assert st == 200 and 'SS_3_5.tex' in zipfile.ZipFile(io.BytesIO(data)).namelist()
+    assert server.get('/api/export-file?name=../x.pdf')[0] == 404
+    st, r = server.post('/api/export-pdf', {'xml': '<TEI><oops></TEI>', 'name': 'x'})
+    assert st == 400 and not r['ok']
+
+
+@pytest.mark.skipif(pdfexport.find_xelatex() is None, reason='XeLaTeX is not installed')
+def test_typeset(server, rasendra):
+    setup_and_open(server, rasendra / 'chapter1')
+    st, r = server.post('/api/export-pdf', {'xml': CHAPTER, 'name': 'SS.3.5', 'options': {'separate': ['A']}})
+    assert st == 200 and r['ok'], r
+    if r['kind'] == 'zip':   # XeLaTeX is there, but not the fonts or packages the edition needs
+        pytest.skip(r['reason'])
+    st, data = server.get('/api/export-file?name=SS.3.5.pdf')
+    assert st == 200 and data.startswith(b'%PDF')

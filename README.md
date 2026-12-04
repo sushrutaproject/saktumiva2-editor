@@ -136,6 +136,16 @@ online until you push. Work cycle: edit → Publish → check the published file
   at once to the witness file, with a git commit, and the passage is collated again.
   Drag a witness by its handle (⠿) to reorder the list; the order is remembered. Witnesses that lack the
   passage are listed last. With several passages shown, each witness gives its text of each of them.
+* **Data export** (top bar) → **PDF of this chapter…**: the chapter (adhyāya) of the open passage as a printed
+  critical edition, typeset with XeLaTeX and [reledmac](https://ctan.org/pkg/reledmac): the text in Devanagari with
+  numbered lines, below it the readings of the manuscripts, those of a printed edition in a layer of their own, and
+  your notes; the content of each `<trailer>` is a note in the margin. This needs TeX on your computer
+  ([TeX Live](https://www.tug.org/texlive/) or MiKTeX, with XeLaTeX); the Devanagari font, Sanskrit 2003, comes
+  with the editor, and the dialog offers Sanskrit 2020 and Tiro Devanagari Sanskrit as well, if they are
+  installed on your computer. Without TeX, or
+  with the button **LaTeX source**, you get a zip file with the LaTeX file and everything it needs, to typeset
+  elsewhere, e.g. on [Overleaf](https://www.overleaf.com) (New Project → Upload Project, then Menu → Compiler →
+  XeLaTeX). The headings and the font you choose in the dialog are stored in `editor.config.json` as `"pdf"`.
 * **Data export** (top bar) → **NEXUS for SplitsTree…**: a character matrix of the aligned readings of the section
   (or one passage), as Saktumiva's matrix editor exports it, to open in SplitsTree. Options: the witnesses, Kac or
   Kpc for corrected witnesses, normalized spellings, one character per word group, gaps significant; alignments
@@ -208,7 +218,7 @@ saktumiva-editor
 * `src/saktumiva_editor/server.py`: the local server (Python standard library only); `cli.py`, `project.py`
   (sections, configuration, recent projects), `updates.py` (GitHub Releases).
 * `src/saktumiva_editor/app/`: the editing screen (`index.html`, `main.mjs` …) and the project chooser (`chooser.*`).
-  `multi.mjs` chooses several passages from clicks in the list. `restructure.mjs` merges and splits passages in one file's text. `nexus.mjs` makes the NEXUS matrix from alignment files; `stemma.mjs` reads and draws the stemmata; it needs no other file and returns plain SVG, so it can be used on a web page as well.
+  `multi.mjs` chooses several passages from clicks in the list. `restructure.mjs` merges and splits passages in one file's text. `nexus.mjs` makes the NEXUS matrix from alignment files; `pdfexport.mjs` moves the apparatus of a chapter into its text for the PDF export, which `pdfexport.py` turns into LaTeX for `pdf/saktumiva-edition.sty` and typesets; `stemma.mjs` reads and draws the stemmata; it needs no other file and returns plain SVG, so it can be used on a web page as well.
 * `src/saktumiva_editor/app/saktumiva/`: **Saktumiva, as a git submodule** pinned to one commit of
   [chchch/saktumiva](https://github.com/chchch/saktumiva). Only its `lib/` and the OpenSeadragon image viewer are
   served and packaged.

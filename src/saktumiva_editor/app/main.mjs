@@ -6,6 +6,7 @@ import saktumivaIgnoreTags from './saktumiva/lib/tagfilters.mjs';
 import { setupMenu, checkForUpdates, showAbout } from './common.mjs';
 import { findStemmata, layoutTree, renderSVG, sigla as stemmaSigla } from './stemma.mjs';
 import { buildNexus } from './nexus.mjs';
+import { inlineApparatus, chapterTitle, chapterXML } from './pdfexport.mjs';
 import { clickSelect, sortByDoc, selectionLabel, encodeSession, decodeSession } from './multi.mjs';
 import { deva, devaPieces } from './deva.mjs';
 import { mergeInFile, splitInFile, findPassage, textNodesOf, snapOffset, offsetPlace, offsetToCount,
@@ -2564,6 +2565,113 @@ $('#btn-nexus-go').addEventListener('click', runNexus);
 $('#btn-nexus-cancel').addEventListener('click', () => { if (nexusRun) nexusRun.cancel = true; nexusRun = null; $('#nexus-dialog').close(); });
 $('#nexus-dialog').addEventListener('close', () => { if (nexusRun) nexusRun.cancel = true; nexusRun = null; });
 
+// ================================================================ data export: PDF
+// The chapter of the open passage, typeset by the server (pdfexport.py) as a critical edition in Devanagari.
+let pdfRun = null;
+// the chapter's passages: those in the same <div> as the open one
+function pdfChapter() {
+  const div = S.origById.get(S.current)?.closest('div') || null;
+  const ids = S.blocks.filter(id => { const el = S.origById.get(id); return el && (el.closest('div') || null) === div; });
+  const stem = ids.length > 1 ? ids.reduce((p, id) => { while (p && !id.startsWith(p)) p = p.slice(0, -1); return p; }).replace(/[^A-Za-z0-9]+$/, '') : '';
+  return {div, ids, title: chapterTitle(div), name: stem || S.editionFile.replace(/\.[^.]+$/, '')};
+}
+function pdfSettings() {
+  const saved = S.cfg.pdf || {};
+  // without a saved choice: a witness that looks like a printed edition has a layer of its own
+  const printed = S.witnesses.filter(w => /vulgate|print|edition|\bed\./i.test(`${w.file} ${w.title}`));
+  const separate = saved.separate || printed.map(w => w.siglum);
+  const year = printed.length === 1 ? `${printed[0].file} ${printed[0].title}`.match(/\b(1[5-9]|20)\d\d\b/)?.[0] : null;
+  return {
+    runningHead: saved.runningHead ?? (S.origDoc.querySelector('titleStmt > title')?.textContent.replace(/\s+/g, ' ').trim().split(',')[0] || ''),
+    variantsLabel: saved.variantsLabel ?? 'MS variants',
+    separate,
+    separateLabel: saved.separateLabel ?? (year ? `Variants from the ${year} edition` : 'Variants from the printed edition'),
+    font: saved.font || '',   // '': Sanskrit 2003, which comes with the editor
+  };
+}
+function openPdf() {
+  if (S.mode !== 'read') { toast('Finish or cancel the current edit first.', true); return; }
+  if (S.log.length) { toast('Save your changes first; the PDF is made from the saved edition.', true, 6000); return; }
+  if (!S.current) return;
+  const ch = pdfChapter(), o = pdfSettings();
+  $('#pdf-intro').textContent = `${ch.title || 'The text'}: ${ch.ids.length} passage${ch.ids.length === 1 ? '' : 's'}, set as a critical edition with the text in Devanagari, ` +
+    `numbered lines, and the apparatus and notes at the foot of the page. Passages whose alignment is missing or out of date are collated first.`;
+  $('#pdf-head').value = o.runningHead;
+  $('#pdf-variants').value = o.variantsLabel;
+  $('#pdf-separate-label').value = o.separateLabel;
+  $('#pdf-font').value = [...$('#pdf-font').options].some(op => op.value === o.font) ? o.font : '';
+  $('#pdf-separate').replaceChildren(...S.witnesses.map(w =>
+    h('label', {class: 'chk', title: w.title}, h('input', {type: 'checkbox', value: w.siglum, ...(o.separate.includes(w.siglum) ? {checked: ''} : {})}), ' ', w.siglum)));
+  $('#pdf-progress').hidden = true; $('#pdf-status').textContent = '';
+  $('#pdf-form').inert = false; $('#btn-pdf-go').disabled = false; $('#btn-pdf-source').disabled = false;
+  $('#btn-pdf-cancel').textContent = 'Cancel';
+  $('#pdf-dialog').showModal();
+}
+async function runPdf(source) {
+  const ch = pdfChapter();
+  const pdf = {runningHead: $('#pdf-head').value.trim(), variantsLabel: $('#pdf-variants').value.trim() || 'MS variants',
+    separate: [...$('#pdf-separate').querySelectorAll('input:checked')].map(i => i.value), separateLabel: $('#pdf-separate-label').value.trim(),
+    font: $('#pdf-font').value};
+  const changed = JSON.stringify(pdf) !== JSON.stringify(pdfSettings());
+  const run = pdfRun = {cancel: false};
+  $('#pdf-form').inert = true; $('#btn-pdf-go').disabled = true; $('#btn-pdf-source').disabled = true;
+  const bar = $('#pdf-progress'), status = $('#pdf-status');
+  bar.hidden = false; bar.value = 0;
+  const done = (...content) => { status.replaceChildren(...content); $('#btn-pdf-cancel').textContent = 'Close'; $('#pdf-form').inert = false;
+    $('#btn-pdf-go').disabled = false; $('#btn-pdf-source').disabled = false; pdfRun = null; };
+  // the choices are kept with the section's settings
+  if (changed) {
+    const r = await (await apiFetch('/api/config', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pdf})})).json().catch(() => ({}));
+    if (r.ok) S.cfg.pdf = pdf;
+  }
+  const doc = S.origDoc.cloneNode(true);
+  for (const so of [...teiEls(doc, 'standOff')].filter(s => s.getAttribute('type') === 'apparatus')) so.remove();
+  const none = [];
+  const t0 = performance.now();
+  for (const [k, id] of ch.ids.entries()) {
+    if (run.cancel) return;
+    const left = k ? Math.round((performance.now() - t0) / k * (ch.ids.length - k) / 60000) : 0;
+    status.textContent = `${id} — ${k + 1} of ${ch.ids.length}${left > 0 ? ` (about ${left} min left)` : ''}`;
+    bar.value = k / ch.ids.length * 0.9;
+    let res = null;
+    try { res = await getResult(id, {priority: 'high'}); } catch (e) { none.push([id, e.message]); continue; }
+    if (!res || res.none || !res.alignXML) { if (res && !res.none) none.push([id, res.reason || 'no alignment']); continue; }
+    try { S.collator.publishInto(doc, id, res.alignXML, `${S.cfg.alignmentsDir || 'alignments'}/${id}.xml`); } catch (e) { none.push([id, e.message]); }
+  }
+  if (run.cancel) return;
+  bar.value = 0.9;
+  status.textContent = source ? 'Writing the LaTeX file…' : 'Typesetting (this takes a little while)…';
+  let resp;
+  try {
+    inlineApparatus(doc, new Set(S.collator.ignore));
+    const first = [...teiEls(doc, '*')].find(e => xmlid(e) === ch.ids[0]);
+    const xml = chapterXML(doc, first?.closest('div') || null, ch.ids);
+    resp = await (await apiFetch('/api/export-pdf', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({xml, name: ch.name, source, options: {...pdf, title: 'Critical edition' + (ch.title ? ' of\n' + ch.title : '')}})})).json();
+  } catch (e) { resp = {ok: false, errors: [e.message]}; }
+  if (run.cancel) return;
+  bar.value = 1;
+  if (!resp.ok) return done('Not made: ' + (resp.errors || []).join(' '));
+  const url = '/api/export-file?name=' + encodeURIComponent(resp.file);
+  const left = none.length ? [h('br'), `Without apparatus (${none.length}): ${none.slice(0, 8).map(([id, why]) => `${id} (${why})`).join('; ')}${none.length > 8 ? ' …' : ''}`] : [];
+  const loose = resp.loose ? [h('br'), `${resp.loose} apparatus entr${resp.loose === 1 ? 'y begins or ends' : 'ies begin or end'} inside other markup: ${resp.loose === 1 ? 'it is' : 'they are'} in the apparatus, but not tied to ${resp.loose === 1 ? 'its' : 'their'} words.`] : [];
+  if (resp.kind === 'pdf') {
+    window.open(url, '_blank');
+    return done('The PDF is ready: ', h('a', {href: url, target: '_blank'}, `open ${resp.file}`), ' · ', h('a', {href: url, download: resp.file}, 'save it'), '.', ...left, ...loose);
+  }
+  const a = h('a', {href: url, download: resp.file}, resp.file);
+  const why = source ? [] : [resp.noTeX
+    ? 'This computer has no XeLaTeX, so the PDF could not be made here. '
+    : (resp.fontMissing ? `${resp.reason} Choose another font above, or install that one. ` : `XeLaTeX stopped: ${resp.reason} `), h('br')];
+  done(...why, 'The LaTeX source is ready: ', a, '. Typeset it with XeLaTeX, or upload the zip file to Overleaf (New Project → Upload Project; Menu → Compiler → XeLaTeX).', ...left, ...loose);
+  if (source) a.click();
+}
+$('#btn-export-pdf').addEventListener('click', openPdf);
+$('#btn-pdf-go').addEventListener('click', () => runPdf(false));
+$('#btn-pdf-source').addEventListener('click', () => runPdf(true));
+$('#btn-pdf-cancel').addEventListener('click', () => { if (pdfRun) pdfRun.cancel = true; pdfRun = null; $('#pdf-dialog').close(); });
+$('#pdf-dialog').addEventListener('close', () => { if (pdfRun) pdfRun.cancel = true; pdfRun = null; });
+
 $('#btn-help').addEventListener('click', () => showInfo('Using the editor',
   h('p', {}, 'The text you see is the edition file itself. Changes stay in this window until you press Save; then they are written to the TEI file (only the passages and notes you changed) and committed to git.'),
   h('h3', {}, 'Choosing readings'), h('p', {}, 'Click a word in the text, or point at an apparatus entry, to see its lemma. Press “use” beside a reading to put it in the text. The passage is collated again at once, so the old lemma becomes a variant.'),
@@ -2572,7 +2680,8 @@ $('#btn-help').addEventListener('click', () => showInfo('Using the editor',
   h('h3', {}, 'Trivial variants'), h('p', {}, 'Settings lists Saktumiva’s normalizations (final nasals, visarga sandhi, b/v …): readings that differ only in these ways are kept as “minor” readings, not variants. Each witness’s <scriptNote>s (e.g. script-ba-va) are obeyed for that witness alone.'),
   h('h3', {}, 'Publishing'), h('p', {}, '“Publish” writes a separate file (named in Settings) containing your edition and notes followed by Saktumiva’s apparatus for every passage (<standOff type="apparatus">), using your corrected alignments where you made them. The alignment files are brought up to date in the same step, and the whole is one git commit. Your edition file itself is not changed.'),
   h('h3', {}, 'Notes'), h('p', {}, 'Select a word and press “Add note here”. The anchor and the <standOff> note are created with matching ids. Edit or delete notes in the Notes panel.'),
-  h('h3', {}, 'Data export'), h('p', {}, 'NEXUS for SplitsTree: a character matrix of the aligned readings of the whole section (or this passage), as Saktumiva’s matrix editor exports it. Choose the witnesses (the edition itself is left out unless you tick it) and whether to normalize spellings, merge word groups and count gaps. Passages not yet collated are collated first.'),
+  h('h3', {}, 'Data export'), h('p', {}, 'PDF of this chapter: the chapter of the open passage as a printed critical edition, with the text in Devanagari, numbered lines, and the apparatus and your notes at the foot of the page. It is typeset on your computer, which needs TeX (XeLaTeX); without TeX, or with “LaTeX source”, you get a zip file to typeset elsewhere, e.g. on Overleaf. The Devanagari font is Sanskrit 2003, which comes with the editor; Sanskrit 2020 and Tiro Devanagari Sanskrit can be chosen if they are installed on your computer.'),
+  h('p', {}, 'NEXUS for SplitsTree: a character matrix of the aligned readings of the whole section (or this passage), as Saktumiva’s matrix editor exports it. Choose the witnesses (the edition itself is left out unless you tick it) and whether to normalize spellings, merge word groups and count gaps. Passages not yet collated are collated first.'),
   h('h3', {}, 'Stemma'), h('p', {}, 'If the edition’s teiHeader has a <stemma format="nexml"> (in <xenoData>, as SplitsTree6 or Saktumiva write it), the Stemma button draws it: the sigla at the leaves, branch lengths in proportion or one step per generation. Download SVG saves the drawing.'),
   h('h3', {}, 'Keys'), h('p', {}, h('kbd', {}, 'Alt ↑/↓'), ' previous/next passage · ', h('kbd', {}, 'E'), ' edit text · ', h('kbd', {}, 'A'), ' correct alignment · ', h('kbd', {}, 'N'), ' add note · ', h('kbd', {}, 'Ctrl Z'), ' undo · ', h('kbd', {}, 'Ctrl S'), ' save · ', h('kbd', {}, 'Esc'), ' cancel editing'),
   h('p', {class: 'muted'}, 'Undo works until you save. After that, every saved version is in git (History).')));

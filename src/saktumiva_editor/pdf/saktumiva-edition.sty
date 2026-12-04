@@ -1,0 +1,127 @@
+% Page design for the PDF that the Saktumiva editor exports: a critical edition set with reledmac,
+% the text in Devanagari. Typeset with XeLaTeX.
+%
+% After SS-critical-edition.sty, written by Dominik Wujastyk (2021) for "On the Plastic Surgery of
+% the Ears and Nose: The Nepalese Version of the Suśrutasaṃhitā".
+%
+% The text in the .tex file is in IAST; the font mapping RomDev (RomDev.tec, beside this file)
+% turns it into Devanagari when it is typeset.
+%
+% The .tex file may define these before loading the package:
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{saktumiva-edition}[2026/12/04 Critical edition exported by the Saktumiva editor]
+% the Devanagari font: a font file beside this file, or the name of an installed font.
+% Sanskrit 2003 (Omkarananda Ashram Himalayas; here version 1.05 of 2004) is in the public domain
+% and comes with the editor.
+\providecommand{\EdDevanagariFont}{Sanskrit2003.ttf}
+\providecommand{\EdVariantsLabel}{MS variants}%     heading of the layer of manuscript readings
+\providecommand{\EdSeparateLabel}{Variants from the printed edition}% heading of the second layer
+\providecommand{\EdNotesLabel}{Notes}%              heading of the notes
+\providecommand{\EdRunningHead}{}%                  top of the left-hand pages
+\providecommand{\EdChapterHead}{Critical Edition}%  top of the right-hand pages
+
+\usepackage[normalem]{ulem}
+\usepackage[noend,noeledsec,noledgroup]{reledmac}
+% reledmac estimates the height of notes set as a paragraph. With its own value (64) the notes
+% ran over the foot of the page.
+\renewcommand{\footfudgefiddle}{90}
+
+\usepackage[
+  paperwidth=155mm,
+  paperheight=235mm,
+  top=20mm,
+  bottom=30mm,
+  right=30mm,
+  left=30mm,
+]{geometry}
+
+\usepackage{polyglossia}
+\usepackage[xetex]{hyperref}
+
+\setmainlanguage{sanskrit}
+\newfontfamily\sanskritfont[Mapping=RomDev,Script=Devanagari]{\EdDevanagariFont}
+\setotherlanguage{english}
+% TeX Gyre Pagella, by file name: it is in every TeX Live, but not always known to the system
+\newfontfamily\englishfont[Extension=.otf, UprightFont=*-regular, ItalicFont=*-italic,
+  BoldFont=*-bold, BoldItalicFont=*-bolditalic, Ligatures=TeX]{texgyrepagella}
+
+% Layout of the notes
+\Xarrangement[A]{paragraph}
+\Xarrangement[D]{paragraph}
+\Xnotenumfont[A]{\sanskritfont}
+\Xnotenumfont[B]{\sanskritfont}
+\Xlemmafont[A]{\sanskritfont}
+\Xnotenumfont[D]{\sanskritfont}
+\Xlemmafont[D]{\sanskritfont}
+\Xlinerangeseparator{\textenglish{–}}
+\renewcommand*{\numlabfont}{\normalfont\sanskritfont\scriptsize}
+% Devanagari for the numbers of the notes, in the text and at the foot
+\notenumfontX[D]{\bfseries}
+\renewcommand*{\bodyfootmarkD}{%
+  \hbox{\textsuperscript{\bfseries\@nameuse{@thefnmarkD}}}}
+
+% The order of the layers (reledmac manual, 6.8)
+\fnpos{%
+  {B}{critical},%
+  {A}{critical},% readings of the manuscripts
+  {D}{critical},% readings of the witnesses given a layer of their own
+  {D}{familiar},% notes
+  {B}{familiar},%
+  {A}{familiar},%
+}
+
+% Headings of the layers. They are taller than a plain rule, which TeX does not count: their
+% height is taken out again and allowed for in the space before each layer.
+\Xbeforenotes{2.5em plus .6em minus .3em}
+\beforenotesX{2.5em plus .6em minus .3em}
+\newcommand{\EdLayer}[1]{%
+  \setbox0\vbox{\hbox to \textwidth{\hrulefill\footnotesize\textenglish{ #1 }\hrulefill}%
+    \vskip.25\baselineskip}%
+  \kern-\dimexpr\ht0+\dp0\relax\box0 }
+\renewcommand{\Afootnoterule}{\EdLayer{\EdVariantsLabel}}
+\renewcommand{\Dfootnoterule}{\EdLayer{\EdSeparateLabel}}
+\renewcommand{\footnoteruleD}{\EdLayer{\EdNotesLabel}}
+
+% Devanagari typed as such (in a note, say) is set in the Devanagari font as well
+\usepackage[Devanagari,DevanagariExtended]{ucharclasses}
+\setTransitionsFor{Devanagari}%
+  {\let\curfamily\f@family\let\curshape\f@shape\let\curseries\f@series\sanskritfont}
+  {\fontfamily{\curfamily}\fontshape{\curshape}\fontseries{\curseries}\selectfont}
+\setTransitionsFor{DevanagariExtended}%
+  {\let\curfamily\f@family\let\curshape\f@shape\let\curseries\f@series\sanskritfont}
+  {\fontfamily{\curfamily}\fontshape{\curshape}\fontseries{\curseries}\selectfont}
+
+% What the .tex file uses
+\renewcommand{\omit}{\emph{\textenglish{om.}}}
+\newcommand{\add}{\emph{\textenglish{add.}}}
+\newcommand{\emended}{\emph{\textenglish{em.}}}
+\newcommand{\inserted}{\normalfont\emph{\textenglish{inserted before verse}}}
+\newcommand{\Note}[1]{\footnoteD{\textenglish{#1}}}
+% a siglum; the optional argument is "ac" or "pc"
+\newcommand{\sig}[2][]{\textenglish{#2\textsuperscript{#1}}}
+% a reference in the right margin
+\newcommand{\EdMargin}[1]{\ledsidenote{\textenglish{\footnotesize #1}}}
+% verses: one line each, ragged right
+\newenvironment{sloka}{\list{}{\raggedright}\item\relax}{\endlist}
+
+% Chapter heading and running heads
+\renewcommand{\@makechapterhead}[1]{%
+  \vspace*{40\p@}%
+  {\parindent \z@ \raggedright \normalfont
+    \interlinepenalty\@M
+    \LARGE \bfseries \textenglish{#1}\par\nobreak
+    \vskip 30\p@
+}}
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+\renewcommand{\sectionmark}[1]{\markright{#1}}
+\fancyhf{}
+\fancyhead[LE,RO]{\textenglish{\thepage}}
+\fancyhead[RE]{\textenglish{\emph{\EdRunningHead}}}
+\fancyhead[LO]{\textenglish{\emph{\EdChapterHead}}}
+\renewcommand{\headrulewidth}{0pt}
+\fancypagestyle{plain}{\fancyhf{}}
+\setcounter{secnumdepth}{-1}
+
+\endinput

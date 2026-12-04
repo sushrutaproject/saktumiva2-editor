@@ -216,6 +216,11 @@ dialog.wide { width: min(860px, 94vw); }
 
 /* data export: NEXUS */
 #nexus-dialog { width: min(560px, 92vw); }
+#pdf-dialog { width: min(560px, 92vw); }
+#pdf-form h4 { margin: 14px 0 0; }
+#pdf-form label.chk { display: inline-block; font-weight: normal; margin: 3px 14px 0 0; font-size: 14px; }
+#pdf-form label.chk input { display: inline; width: auto; margin: 0 5px 0 0; vertical-align: -1px; }
+#pdf-status a { font-weight: 600; }
 #nexus-form h4 { margin: 14px 0 4px; font-size: 13px; }
 #nexus-form label.chk { display: block; font-weight: normal; margin: 3px 0; font-size: 14px; }
 #nexus-form label.chk input { display: inline; width: auto; margin: 0 5px 0 0; vertical-align: -1px; }

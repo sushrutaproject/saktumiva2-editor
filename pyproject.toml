@@ -42,6 +42,8 @@ include-package-data = false
 saktumiva_editor = [
   "saktumiva-patches.json",
   "app/*.html", "app/*.mjs", "app/*.css",
+  # the page design, font mapping and hyphenations of the PDF export
+  "pdf/*",
   # only the parts of Saktumiva the editor loads
   "app/saktumiva/lib/**/*",
   "app/saktumiva/editmode/openseadragon/**/*",

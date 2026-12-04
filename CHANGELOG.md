@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.0 (4 December 2026)
+
+* **A chapter can be exported as a PDF: a printed critical edition in Devanagari.** **Data export → PDF of this
+  chapter…** typesets the chapter (adhyāya) of the open passage with XeLaTeX and reledmac, in the page design of
+  *On the Plastic Surgery of the Ears and Nose*: the text large, in Devanagari, with numbered lines; below it the
+  readings of the manuscripts, then those of a printed edition in a layer of their own, then your notes. The
+  content of each `<trailer>` (the reference to the printed edition) is a small note in the right margin, and each
+  passage ends with its number. Verses are set line by line, prose as paragraphs. The PDF opens in a new browser
+  tab; it is kept with the editor's own files, not in the project.
+* The dialog asks for the running head, the heading of the manuscripts' layer, which witnesses have a layer of
+  their own and its heading. What you change is stored in the section's `editor.config.json` (as `"pdf"`).
+* As in the book, words are joined in Devanagari where the first ends in a consonant (*ity ucyate* is set as
+  इत्युच्यते); the TEI files are not changed. Lemmata that are part of a compound are marked with ॰, and a lemma
+  that no witness has is marked *em.*
+* **Without TeX on the computer** the same menu gives the LaTeX source instead: a zip file with the `.tex` file,
+  the style file, the font, the font mapping and the hyphenation list, which can be typeset on another computer or uploaded
+  to Overleaf. The button **LaTeX source** gives this zip file in any case, e.g. to adjust the pages by hand.
+* Needed for the PDF: TeX Live (or MiKTeX) with XeLaTeX, reledmac and polyglossia. If something is missing, the
+  editor says what. The Devanagari font, Sanskrit 2003, comes with the editor (it is in the public domain) and
+  is in the zip file too, so no font has to be installed.
+* The dialog offers a choice of **Devanagari font**: Sanskrit 2003 (the default), Sanskrit 2020 or
+  Tiro Devanagari Sanskrit. The last two have to be installed on the computer that typesets the
+  edition; if one is not, the editor says so.
+
 ## 0.6.9 (2 December 2026)
 
 * **The text can be shown in Devanagari.** A new button **अ** next to A− A A+ (or the key **D**) switches the

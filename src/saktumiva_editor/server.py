@@ -27,7 +27,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import __version__, patches, paths, project, updates
+from . import __version__, patches, paths, pdfexport, project, updates
 from .project import CONFIG_NAME, load_config
 
 HERE = Path(__file__).resolve().parent
@@ -241,6 +241,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if data.get('key') == q.get('key'):
                     return self._body(data['xml'].encode('utf-8'), 'application/xml; charset=utf-8')
             return self.send_error(HTTPStatus.NOT_FOUND)
+        if u.path == '/api/export-file':
+            return self._export_file(q.get('name', ''))
         if u.path == '/api/history':
             if not self.folder:
                 return self._json({'commits': []})
@@ -367,6 +369,8 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 return self._json({'ok': False, 'error': str(e)}, 400)
             return self._json({'ok': True})
+        if u.path == '/api/export-pdf':
+            return self._export_pdf(req)   # not under the lock: typesetting takes a while and writes nothing in the project
         handlers = {'/api/publish': self._publish, '/api/config': self._set_config, '/api/save': self._save,
                     '/api/restructure': self._restructure,
                     '/api/alignments': lambda r: self._write_alignments(r.get('alignments') or {}, r.get('message'))}
@@ -400,10 +404,49 @@ class Handler(SimpleHTTPRequestHandler):
         commit = self._commit(written, req.get('message') or f'Published {target} with apparatus')
         return self._json({'ok': True, 'target': target, 'written': len(written), 'commit': commit})
 
+    # ---------------------------------------------------------- PDF export
+    # The files are kept with the editor's cache, not in the project, and fetched by name.
+    def _export_dir(self) -> Path:
+        d = paths.cache_dir() / 'export'
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def _export_pdf(self, req):
+        """A chapter, prepared by the editor, as a PDF; or as LaTeX source where there is no XeLaTeX."""
+        name = re.sub(r'[^A-Za-z0-9_.-]+', '_', str(req.get('name') or 'edition')).strip('._')[:80] or 'edition'
+        try:
+            tex, info = pdfexport.to_latex(req.get('xml') or '', req.get('options') or {})
+        except ET.ParseError as e:
+            return self._json({'ok': False, 'errors': [f'the chapter is not well-formed XML: {e}']}, 400)
+        out = {'ok': True, **info}
+        reason = None
+        if not req.get('source'):
+            pdf, reason = pdfexport.typeset(name, tex)
+            if pdf:
+                (self._export_dir() / f'{name}.pdf').write_bytes(pdf)
+                return self._json({**out, 'kind': 'pdf', 'file': f'{name}.pdf'})
+            out.update(noTeX=pdfexport.find_xelatex() is None, reason=reason, fontMissing=pdfexport.font_missing(reason))
+        (self._export_dir() / f'{name}-latex.zip').write_bytes(pdfexport.source_zip(name, tex, ' '.join(str((req.get('options') or {}).get('font') or '').split())))
+        return self._json({**out, 'kind': 'zip', 'file': f'{name}-latex.zip'})
+
+    def _export_file(self, name):
+        if not re.fullmatch(r'[A-Za-z0-9_.-]+\.(pdf|zip)', name or ''):
+            return self.send_error(HTTPStatus.NOT_FOUND)
+        f = self._export_dir() / name
+        if not f.is_file():
+            return self.send_error(HTTPStatus.NOT_FOUND)
+        data = f.read_bytes()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/pdf' if name.endswith('.pdf') else 'application/zip')
+        self.send_header('Content-Disposition', f'{"inline" if name.endswith(".pdf") else "attachment"}; filename="{name}"')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def _set_config(self, req):
         """Store the settings chosen in the editor (collation, apparatus) in editor.config.json."""
         cfg = project.read_section_config(self.folder) or {}
-        for key in ('collation', 'apparatus'):
+        for key in ('collation', 'apparatus', 'pdf'):
             if key in req:
                 if not isinstance(req[key], dict):
                     return self._json({'ok': False, 'errors': [f'{key} must be an object']}, 400)

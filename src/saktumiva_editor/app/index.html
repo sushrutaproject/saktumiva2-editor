@@ -21,6 +21,7 @@
   <div class="menu" id="export-menu">
     <button id="btn-export-menu" aria-haspopup="true" aria-expanded="false" title="Export data from this section">Data export ▾</button>
     <div class="menu-items" role="menu" hidden>
+      <button role="menuitem" id="btn-export-pdf" title="This chapter typeset as a critical edition in Devanagari">PDF of this chapter…</button>
       <button role="menuitem" id="btn-export-nexus">NEXUS for SplitsTree…</button>
     </div>
   </div>
@@ -201,6 +202,35 @@
   <div class="dialog-buttons"><span class="spacer"></span>
     <button id="btn-nexus-cancel">Cancel</button>
     <button id="btn-nexus-go" class="primary">Export</button>
+  </div>
+</dialog>
+
+<dialog id="pdf-dialog">
+  <h3>PDF of this chapter</h3>
+  <p class="muted" id="pdf-intro"></p>
+  <div id="pdf-form">
+    <label for="pdf-head">Running head (top of the left-hand pages)</label>
+    <input id="pdf-head">
+    <label for="pdf-font">Devanagari font</label>
+    <select id="pdf-font">
+      <option value="">Sanskrit 2003 (comes with the editor)</option>
+      <option>Sanskrit 2020</option>
+      <option>Tiro Devanagari Sanskrit</option>
+    </select>
+    <h4>Layers of the apparatus</h4>
+    <label for="pdf-variants">Heading of the manuscripts’ readings</label>
+    <input id="pdf-variants">
+    <label>Witnesses with a layer of their own (a printed edition, say)</label>
+    <div id="pdf-separate" class="cols"></div>
+    <label for="pdf-separate-label">Heading of that layer</label>
+    <input id="pdf-separate-label">
+  </div>
+  <progress id="pdf-progress" value="0" max="1" hidden></progress>
+  <p id="pdf-status"></p>
+  <div class="dialog-buttons"><span class="spacer"></span>
+    <button id="btn-pdf-cancel">Cancel</button>
+    <button id="btn-pdf-source" title="The LaTeX file and its style files in a zip file, to typeset elsewhere (on Overleaf, say)">LaTeX source</button>
+    <button id="btn-pdf-go" class="primary">Make PDF</button>
   </div>
 </dialog>
 

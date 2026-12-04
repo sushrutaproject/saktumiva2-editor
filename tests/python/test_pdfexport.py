@@ -106,3 +106,18 @@ def test_typeset(server, rasendra):
         pytest.skip(r['reason'])
     st, data = server.get('/api/export-file?name=SS.3.5.pdf')
     assert st == 200 and data.startswith(b'%PDF')
+
+
+def test_empty_verse_lines_and_own_numbers():
+    T = 'http://www.tei-c.org/ns/1.0'
+    xml = (f'<TEI xmlns="{T}"><text><body><div><lg xml:id="X.1.16g"><l><caesura/> śītaṃ kaṣāyam | </l><l><caesura/></l>'
+           '<l>sasarpir yutaṃ || 18 ||</l></lg><lg xml:id="X.1.19"><l>atha khalu |</l><l>iti ha</l></lg></div></body></text></TEI>')
+    tex, _ = pdfexport.to_latex(xml, {})
+    body = tex.split(r'\beginnumbering')[1]
+    br = '\\\\\n'   # a line break as LaTeX has it
+    assert br + br not in body and r'\begin{sloka}' + '\n' + br not in body   # none without a line
+    assert body.count(br) == 2
+    assert '// 18 //\n' in body and '16g' not in body                 # the text's own number stands
+    assert 'iti ha //19//' in body
+    log = "Package reledmac Warning: File `X.1.1' not found on input line 18.\n! LaTeX Error: There's no line here to end.\n"
+    assert pdfexport.explain(log).startswith("! LaTeX Error: There's no line here")

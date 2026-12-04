@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1 (4 December 2026)
+
+* **PDF of this chapter** failed on a chapter with a verse that begins with a `<caesura/>` or has an empty `<l>`
+  (Uttaratantra 64, for one): XeLaTeX stopped at the empty line. Such line breaks are now left out.
+* When XeLaTeX stops, the editor gives XeLaTeX's own error. It used to mistake a harmless warning of reledmac for
+  a missing package (“Your TeX installation lacks SS.6.64.1”).
+* A passage whose text already ends with its number (… || 16 ||) is not given a second number from its `xml:id`.
+
 ## 0.7.0 (4 December 2026)
 
 * **A chapter can be exported as a PDF: a printed critical edition in Devanagari.** **Data export → PDF of this

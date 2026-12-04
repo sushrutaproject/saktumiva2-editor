@@ -240,7 +240,16 @@ class Converter:
             s = re.sub(rf"([{CONS}]+)((?:{ZW})*) ((?:{ZW})*)(?=[{CONS}{VOW}'])", r'\2\3\1', s)
             s = re.sub(rf"([{CONS}]+)((?:{ZW})+)(?=[{CONS}{VOW}])", r'\2\1', s)
             s = re.sub(rf"((?:{ZW})*) ((?:{ZW})*)(?='[{CONS}{VOW}])", r'\1\2', s)
-        segs = [re.sub(ZW, '', x).strip() for x in s.split(chr(B0))]
+        # a line break with no text before it, after it, or between it and the last one would stop LaTeX
+        gap, br = rf'((?:{ZW}|\s)*)', chr(B0)
+        while True:
+            t = re.sub(rf'^{gap}{br}', r'\1', s)
+            t = re.sub(rf'{br}{gap}$', r'\1', t)
+            t = re.sub(rf'{br}{gap}{br}', rf'{br}\1', t)
+            if t == s:
+                break
+            s = t
+        segs = [re.sub(ZW, '', x).strip() for x in s.split(br)]
         verse = len(segs) > 1 and all(len(x) <= 95 for x in segs)
         out = ''
         for ch in s:
@@ -248,7 +257,8 @@ class Converter:
             out += raw[o - Z0] if Z0 <= o < Z0 + len(raw) else '\\\\\n' if o == B0 else dandas(esc(ch))
         out = re.sub(r' *\\\\\n *', lambda m: '\\\\\n', out)
         tail = ''
-        if number and self.number:
+        # not where the text gives its own number (… || 16 ||)
+        if number and self.number and not re.search(r'[|/।॥]\s*[\d०-९]+[a-z]?\s*[|/।॥]+\s*$', plain):
             tail = dandas(('' if plain.endswith('|') else ' ||') + number + '||')
         # the number goes before a note mark that closes the passage
         m = re.search(r'((?:\\Note\{(?:[^{}]|\{[^{}]*\})*\})+)$', out)
@@ -383,7 +393,7 @@ def explain(log):
     m = re.search(r'The font "([^"]+)"\s+cannot be\s+(?:\(fontspec\)\s+)?found', log)
     if m:
         return f'The font “{" ".join(m.group(1).split())}” is not installed on this computer.'
-    m = re.search(r"File `([^']+)' not found", log)
+    m = re.search(r"^! LaTeX Error: File `([^']+)' not found", log, re.M)
     if m:
         return f'Your TeX installation lacks {m.group(1)}. Install the package it belongs to (with TeX Live: tlmgr install …).'
     lines = log.splitlines()

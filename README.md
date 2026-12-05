@@ -145,7 +145,10 @@ online until you push. Work cycle: edit → Publish → check the published file
   installed on your computer. Without TeX, or
   with the button **LaTeX source**, you get a zip file with the LaTeX file and everything it needs, to typeset
   elsewhere, e.g. on [Overleaf](https://www.overleaf.com) (New Project → Upload Project, then Menu → Compiler →
-  XeLaTeX). The headings and the font you choose in the dialog are stored in `editor.config.json` as `"pdf"`.
+  XeLaTeX). Under **Page** you can choose the paper size, the text area and the font sizes of the text and the
+  apparatus; left empty, they are those of the book (155 × 235 mm, text area 95 × 185 mm, text 17.28 pt,
+  apparatus 9 pt). The headings, the font and the page you choose in the dialog are stored in
+  `editor.config.json` as `"pdf"`.
 * **Data export** (top bar) → **NEXUS for SplitsTree…**: a character matrix of the aligned readings of the section
   (or one passage), as Saktumiva's matrix editor exports it, to open in SplitsTree. Options: the witnesses, Kac or
   Kpc for corrected witnesses, normalized spellings, one character per word group, gaps significant; alignments

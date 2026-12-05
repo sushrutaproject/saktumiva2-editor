@@ -317,9 +317,60 @@ class Converter:
         return '\n'.join(out), intro
 
 
+# The page of the book: 155 x 235 mm, a text area of 95 x 185 mm, 20 mm above it and 30 mm below.
+BOOK_PAGE = (155, 235)
+BOOK_TEXT = (95, 185)
+
+
+def number(o, key, low, high, what):
+    """An option that is a number (mm or pt), or None where it is not given."""
+    v = o.get(key)
+    if v in (None, ''):
+        return None
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f'{what} is not a number: {v}') from None
+    if not low <= v <= high:
+        raise ValueError(f'{what} must be between {low:g} and {high:g}: {v:g}')
+    return round(v, 2)
+
+
+def page_setup(o):
+    r"""What the page options make of \EdGeometry, \EdTextSize and \EdNotesSize: a list of
+    (name, LaTeX), empty when nothing differs from the book. Raises ValueError."""
+    pw = number(o, 'paperWidth', 80, 500, 'The paper width')
+    ph = number(o, 'paperHeight', 80, 700, 'The paper height')
+    tw = number(o, 'textWidth', 30, 480, 'The width of the text area')
+    th = number(o, 'textHeight', 30, 680, 'The height of the text area')
+    ts = number(o, 'textSize', 6, 36, 'The size of the text')
+    ns = number(o, 'notesSize', 5, 24, 'The size of the apparatus')
+    defs = []
+    if (pw, ph, tw, th) != (None,) * 4:
+        pw, ph = pw or BOOK_PAGE[0], ph or BOOK_PAGE[1]
+        # without a text area of its own, the page keeps the book's proportions
+        tw = tw or round(pw * BOOK_TEXT[0] / BOOK_PAGE[0], 1)
+        th = th or round(ph * BOOK_TEXT[1] / BOOK_PAGE[1], 1)
+        # the line numbers go in the left margin and the references in the right: 15 mm each at least
+        if tw > pw - 30 or th > ph - 30:
+            raise ValueError(f'The text area ({tw:g} × {th:g} mm) leaves too little margin on {pw:g} × {ph:g} mm paper: '
+                             f'it can be {pw - 30:g} × {ph - 30:g} mm at most.')
+        # centred across the page; the margin below is half as large again as the one above
+        defs.append(('EdGeometry', f'paperwidth={pw:g}mm,paperheight={ph:g}mm,textwidth={tw:g}mm,'
+                                   f'textheight={th:g}mm,hmarginratio=1:1,vmarginratio=2:3'))
+    # the leading as in the book: 22 pt on 17.28 pt for the text, 11 on 9 for the notes
+    if ts:
+        defs.append(('EdTextSize', rf'\fontsize{{{ts:g}pt}}{{{round(ts * 22 / 17.28, 2):g}pt}}\selectfont'))
+    if ns:
+        defs.append(('EdNotesSize', rf'\fontsize{{{ns:g}pt}}{{{round(ns * 11 / 9, 2):g}pt}}\selectfont'))
+    return defs
+
+
 def to_latex(xml, opts=None):
-    """LaTeX for the chapter the editor prepared. Returns (tex, info)."""
+    """LaTeX for the chapter the editor prepared. Returns (tex, info). Raises ValueError for a
+    page option that is out of bounds."""
     o = opts or {}
+    page = page_setup(o)
     conv = Converter(ET.fromstring(xml), o)
     body, intro = conv.body()
     line = lambda s: esc(' '.join(str(s or '').split()))
@@ -330,12 +381,12 @@ def to_latex(xml, opts=None):
     tex = (r'''% Written by the Saktumiva editor. Typeset with XeLaTeX (three times, for the line numbers);
 % saktumiva-edition.sty, RomDev.tec, sanskrit-hyphenations.tex and Sanskrit2003.ttf must be beside this file.
 \documentclass[11pt]{book}
-''' + ''.join(rf'\newcommand{{\{k}}}{{{line(v)}}}' + '\n' for k, v in defs if v) + r'''\usepackage{saktumiva-edition}
-\addtolength{\textheight}{-5ex}
-\begin{document}
+''' + ''.join(rf'\newcommand{{\{k}}}{{{line(v)}}}' + '\n' for k, v in defs if v)
+           + ''.join(rf'\newcommand{{\{k}}}{{{v}}}' + '\n' for k, v in page) + r'''\usepackage{saktumiva-edition}
+''' + ('' if o.get('textHeight') not in (None, '') else '\\addtolength{\\textheight}{-5ex}\n') + r'''\begin{document}
 \input{sanskrit-hyphenations}
 \begin{sanskrit}
-\Large
+\EdTextSize
 \sloppy
 \chapter[\empty]{\textenglish{\parbox[t]{0.6\textwidth}{''' + title + r'''}}}
 ''' + ''.join(r'{\normalsize\textenglish{\emph{' + x + '}}\\par}\\bigskip\n' for x in intro) + r'''

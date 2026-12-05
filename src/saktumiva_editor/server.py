@@ -418,6 +418,8 @@ class Handler(SimpleHTTPRequestHandler):
             tex, info = pdfexport.to_latex(req.get('xml') or '', req.get('options') or {})
         except ET.ParseError as e:
             return self._json({'ok': False, 'errors': [f'the chapter is not well-formed XML: {e}']}, 400)
+        except ValueError as e:     # a page option out of bounds
+            return self._json({'ok': False, 'errors': [str(e)]}, 400)
         out = {'ok': True, **info}
         reason = None
         if not req.get('source'):

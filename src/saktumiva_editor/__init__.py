@@ -1,4 +1,4 @@
 """Saktumiva editor: a local editing screen for TEI critical editions collated with Saktumiva."""
 
-__version__ = '0.7.1'
+__version__ = '0.8.0'
 GITHUB_REPO = 'sushrutaproject/saktumiva2-editor'

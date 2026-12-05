@@ -79,6 +79,25 @@ def test_font():
     assert pdfexport.font_missing(why) and not pdfexport.font_missing('XeLaTeX made no PDF.') and not pdfexport.font_missing(None)
 
 
+def test_page():
+    tex, _ = latex()
+    # untouched: the book's page and sizes, from the style file
+    assert r'\newcommand{\EdGeometry' not in tex and r'\newcommand{\EdTextSize' not in tex and 'EdNotesSize' not in tex
+    assert r'\addtolength{\textheight}{-5ex}' in tex and '\\EdTextSize\n' in tex
+    # another paper: the text area in the book's proportions
+    tex, _ = latex(paperWidth=210, paperHeight=297, textSize='14', notesSize=8)
+    assert (r'\newcommand{\EdGeometry}{paperwidth=210mm,paperheight=297mm,textwidth=128.7mm,textheight=233.8mm,'
+            r'hmarginratio=1:1,vmarginratio=2:3}') in tex
+    assert r'\newcommand{\EdTextSize}{\fontsize{14pt}{17.82pt}\selectfont}' in tex
+    assert r'\newcommand{\EdNotesSize}{\fontsize{8pt}{9.78pt}\selectfont}' in tex
+    # a text area of one's own is taken as it is
+    tex, _ = latex(textWidth=100, textHeight='190')
+    assert 'paperwidth=155mm,paperheight=235mm,textwidth=100mm,textheight=190mm' in tex and '-5ex' not in tex
+    for bad in ({'textWidth': 130}, {'paperWidth': 170, 'textWidth': 160}, {'paperWidth': 'wide'}, {'textSize': 60}):
+        with pytest.raises(ValueError):
+            latex(**bad)
+
+
 def test_explain():
     assert 'Sanskrit 2003' in pdfexport.explain('! Package fontspec Error: The font "Sanskrit 2003" cannot be\n(fontspec) found;')
     assert 'reledmac.sty' in pdfexport.explain("! LaTeX Error: File `reledmac.sty' not found.")

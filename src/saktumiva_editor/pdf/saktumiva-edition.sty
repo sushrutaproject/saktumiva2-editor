@@ -19,6 +19,10 @@
 \providecommand{\EdNotesLabel}{Notes}%              heading of the notes
 \providecommand{\EdRunningHead}{}%                  top of the left-hand pages
 \providecommand{\EdChapterHead}{Critical Edition}%  top of the right-hand pages
+% the page: options for the geometry package. Here the page of the book, 155 x 235 mm.
+\providecommand{\EdGeometry}{paperwidth=155mm,paperheight=235mm,top=20mm,bottom=30mm,right=30mm,left=30mm}
+\providecommand{\EdTextSize}{\Large}%               size of the text
+\providecommand{\EdNotesSize}{\footnotesize}%       size of the apparatus and the notes
 
 \usepackage[normalem]{ulem}
 \usepackage[noend,noeledsec,noledgroup]{reledmac}
@@ -26,14 +30,7 @@
 % ran over the foot of the page.
 \renewcommand{\footfudgefiddle}{90}
 
-\usepackage[
-  paperwidth=155mm,
-  paperheight=235mm,
-  top=20mm,
-  bottom=30mm,
-  right=30mm,
-  left=30mm,
-]{geometry}
+\expandafter\usepackage\expandafter[\EdGeometry]{geometry}
 
 \usepackage{polyglossia}
 \usepackage[xetex]{hyperref}
@@ -46,6 +43,8 @@
   BoldFont=*-bold, BoldItalicFont=*-bolditalic, Ligatures=TeX]{texgyrepagella}
 
 % Layout of the notes
+\Xnotefontsize{\EdNotesSize}
+\notefontsizeX{\EdNotesSize}
 \Xarrangement[A]{paragraph}
 \Xarrangement[D]{paragraph}
 \Xnotenumfont[A]{\sanskritfont}

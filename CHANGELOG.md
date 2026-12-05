@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 (5 December 2026)
+
+* **PDF of this chapter**: the dialog has a section **Page**: the paper size (the book's 155 × 235 mm, A5, B5, A4,
+  US Letter, or any other), the text area (width × height in mm) and the font sizes of the text and of the
+  apparatus (in pt). Left empty, each is as before. On other paper, an empty text area keeps the book's
+  proportions; the margins must be at least 15 mm at the sides, for the line numbers and the references.
+  The choices are stored with the others in `editor.config.json` (`paperWidth`, `paperHeight`, `textWidth`,
+  `textHeight`, `textSize`, `notesSize`).
+
 ## 0.7.1 (4 December 2026)
 
 * **PDF of this chapter** failed on a chapter with a verse that begins with a `<caesura/>` or has an empty `<l>`

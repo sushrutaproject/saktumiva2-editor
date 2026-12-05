@@ -217,6 +217,30 @@
       <option>Sanskrit 2020</option>
       <option>Tiro Devanagari Sanskrit</option>
     </select>
+    <h4>Page</h4>
+    <label for="pdf-paper">Paper size</label>
+    <select id="pdf-paper">
+      <option value="">155 × 235 mm (as the Ears and Nose book)</option>
+      <option value="148x210">A5 (148 × 210 mm)</option>
+      <option value="176x250">B5 (176 × 250 mm)</option>
+      <option value="210x297">A4 (210 × 297 mm)</option>
+      <option value="215.9x279.4">US Letter (8½ × 11 in)</option>
+      <option value="other">Other…</option>
+    </select>
+    <div class="pdf-pair" id="pdf-paper-other" hidden>
+      <input id="pdf-paper-w" type="number" min="80" max="500" step="any" aria-label="Paper width in mm"> ×
+      <input id="pdf-paper-h" type="number" min="80" max="700" step="any" aria-label="Paper height in mm"> mm
+    </div>
+    <label for="pdf-text-w">Text area, width × height (empty: in proportion to the paper, as in the book)</label>
+    <div class="pdf-pair">
+      <input id="pdf-text-w" type="number" min="30" max="480" step="any" aria-label="Width of the text area in mm"> ×
+      <input id="pdf-text-h" type="number" min="30" max="680" step="any" aria-label="Height of the text area in mm"> mm
+    </div>
+    <label for="pdf-text-size">Font size of the text and of the apparatus (empty: as in the book)</label>
+    <div class="pdf-pair">
+      <input id="pdf-text-size" type="number" min="6" max="36" step="any" placeholder="17.28" aria-label="Font size of the text in pt"> pt text,
+      <input id="pdf-notes-size" type="number" min="5" max="24" step="any" placeholder="9" aria-label="Font size of the apparatus and notes in pt"> pt apparatus
+    </div>
     <h4>Layers of the apparatus</h4>
     <label for="pdf-variants">Heading of the manuscripts’ readings</label>
     <input id="pdf-variants">

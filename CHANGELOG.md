@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+* **PDF of this chapter**: a word beginning with *aṃ* or *aḥ* (*aṃsa*, *aṃśa*) lost its अ and printed as a bare
+  ◌ं. The font mapping `RomDev` is fixed: the rules for a final *-aṃ*/*-aḥ* now apply only after a consonant.
+  Its source, `RomDev.map`, is now kept beside `RomDev.tec` (compile with `teckit_compile -u`).
+
 ## 0.8.0 (5 December 2026)
 
 * **PDF of this chapter**: the dialog has a section **Page**: the paper size (the book's 155 × 235 mm, A5, B5, A4,

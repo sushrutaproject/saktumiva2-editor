@@ -8,3 +8,4 @@ dist/
 *.saving
 .claude/
 /*.spec
+handover-pdf-options.md

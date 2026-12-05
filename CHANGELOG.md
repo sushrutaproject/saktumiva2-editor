@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.1 (5 December 2026)
 
 * **PDF of this chapter**: a word beginning with *aṃ* or *aḥ* (*aṃsa*, *aṃśa*) lost its अ and printed as a bare
   ◌ं. The font mapping `RomDev` is fixed: the rules for a final *-aṃ*/*-aḥ* now apply only after a consonant.

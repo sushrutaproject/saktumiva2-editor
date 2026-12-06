@@ -40,7 +40,7 @@ export function dialog(title, ...content) {
       h('div', {class: 'dialog-buttons'}, h('span', {class: 'spacer'}), h('button', {class: 'primary', onclick: () => d.close()}, 'Close')));
     document.body.append(d);
   }
-  d.querySelector('.body').replaceChildren(h('h3', {}, title), ...content);
+  d.querySelector('.body').replaceChildren(h('h3', {}, title), ...content.flat().filter(c => c !== null && c !== undefined && c !== false));
   if (!d.open) d.showModal();
   return d;
 }
@@ -55,7 +55,7 @@ export async function checkForUpdates() {
   catch (e) { r = {error: e.message}; }
   if (r.error) return dialog('Check for updates', h('p', {class: 'error'}, r.error),
     h('p', {}, 'You have version ', h('b', {}, r.current || '?'), '. Releases are listed at ', h('a', {href: r.page, target: '_blank', rel: 'noopener'}, r.page || 'GitHub'), '.'));
-  if (!r.newer) return dialog('Check for updates', h('p', {}, `You have the latest version (${r.current}).`),
+  if (!r.newer) return dialog('Check for updates', h('p', {}, 'You already have the latest version.'),
     r.note ? h('p', {class: 'muted'}, r.note) : null);
   const how = r.how || {};
   dialog(`Version ${r.latest} is available`,

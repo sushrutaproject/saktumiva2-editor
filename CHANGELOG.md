@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2 (6 December 2026)
+
+* **Help → Check for updates**: when there was nothing newer, the window ended with a stray “null”. It now says
+  “You already have the latest version.” The same stray “null” could appear in the other Help windows.
+
 ## 0.8.1 (5 December 2026)
 
 * **PDF of this chapter**: a word beginning with *aṃ* or *aḥ* (*aṃsa*, *aṃśa*) lost its अ and printed as a bare

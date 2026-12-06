@@ -126,6 +126,12 @@ export const alignmentHasWitness = (res, {siglum, file}) =>
 // before "remove avagrahas" runs, which then finds nothing to remove ('tra and tra are atra and tra: a variant).
 // Here the first-named normalization wins and the others are left out, within one language group.
 const OVERRIDES = [{winner: 'remove avagrahas', losers: ['double avagrahas', 'avagrahas to short a']}];
+// Normalizations applied before all the others, whatever their place in Saktumiva's list. "remove avagrahas"
+// comes late in that list, after the sandhi normalizations, which then treat a word differently according to
+// whether an avagraha stands before it: athāto 'nnapāna becomes ataḥ 'ṃnapāna and then ataḥ ṃnapāna, but
+// athāto nnapāna becomes ataḥ aṃnapāna ("visarga aḥ before unvoiced consonants and space + anusvāra" restores
+// the a), a variant. With the avagrahas removed first, both spellings go through the same normalizations.
+const FIRST = ['remove avagrahas'];
 // For a list of ticked filter indices: [{winner, losers}] (as indices) for each rule that applies
 export const filterConflicts = indices => {
   const out = [];
@@ -140,7 +146,8 @@ export const filterConflicts = indices => {
 // The ticked filters that are really applied
 export const effectiveFilters = indices => {
   const dropped = new Set(filterConflicts(indices).flatMap(c => c.losers));
-  return indices.filter(i => !dropped.has(i));
+  const kept = indices.filter(i => !dropped.has(i));
+  return [...kept.filter(i => FIRST.includes(allFilters[i].name)), ...kept.filter(i => !FIRST.includes(allFilters[i].name))];
 };
 const quoted = names => names.map(n => `“${n}”`).join(' and ');
 // The conflicts in words, for the settings screen

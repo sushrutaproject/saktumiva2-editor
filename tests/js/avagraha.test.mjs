@@ -39,7 +39,7 @@ test("both ticked: 'remove avagrahas' wins", () => {
 test("'double avagrahas' gives way too: ''tmā and tmā agree", () => {
   const sec = section(['double avagrahas', 'avagrahas to short a', 'remove avagrahas']);
   assert.ok(eqOf(sec)('H', "''tmā", 'tmā', "''tmā", 'tmā'));
-  assert.deepEqual(names(sec.collator).filter(n => /avagraha/.test(n)), ['superfluous avagrahas', 'remove avagrahas']);
+  assert.deepEqual(names(sec.collator).filter(n => /avagraha/.test(n)), ['remove avagrahas', 'superfluous avagrahas']);
 });
 
 test('the settings screen is told about the conflict', () => {
@@ -59,4 +59,19 @@ test('an alignment made with "avagrahas to short a" is collated again once "remo
   const now = section([...both, 'remove avagrahas']).collator.compatible(doc);
   assert.equal(now.ok, false);
   assert.match(now.why.join(), /double avagrahas, avagrahas to short a/);
+});
+
+// "remove avagrahas" stands late in Saktumiva's list, after the sandhi normalizations. Applied in that order,
+// athāto 'nnapāna became ataḥ ṃnapāna but athāto nnapāna became ataḥ aṃnapāna ("visarga aḥ before unvoiced
+// consonants and space + anusvāra" restores an a where no avagraha is written): a variant. It is applied first.
+test("'remove avagrahas' is applied before the sandhi normalizations: athāto 'nnapāna and athāto nnapāna agree", () => {
+  const sandhi = ['internal nasal variants', 'visarga aḥ before voiced consonants',
+    'visarga aḥ before unvoiced consonants and space + anusvāra'];
+  const sec = section([...sandhi, 'remove avagrahas']);
+  assert.equal(names(sec.collator)[0], 'remove avagrahas');
+  const a = "athāto 'nnapānarakṣākalpaṃ", k = 'athāto nnapānarakṣākalpaṃ';
+  assert.ok(eqOf(sec)('K', k, a, k, a));
+  // with "avagrahas to short a" instead they agree as well, and a real variant stays one
+  assert.ok(eqOf(section([...sandhi, 'avagrahas to short a']))('K', k, a, k, a));
+  assert.ok(!eqOf(sec)('K', 'athāto pānarakṣākalpaṃ', a, 'athāto pānarakṣākalpaṃ', a));
 });

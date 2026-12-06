@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.3 (6 December 2026)
+
+* **“remove avagrahas”** still gave variants such as *athāto 'nnapānarakṣākalpaṃ* ] *athāto nnapānarakṣākalpaṃ*.
+  Saktumiva applies the ticked normalizations in the order of its list, where “remove avagrahas” comes after the
+  sandhi normalizations. One of these (“visarga aḥ before unvoiced consonants and space + anusvāra”) restores
+  an *a* after *-o* where no avagraha is written, so that *athāto nna-* was compared as *athātaḥ aṃna-*, while
+  the avagraha of *athāto 'nna-* was removed afterwards: *athātaḥ ṃna-*. “remove avagrahas” is now applied
+  first, before all the other normalizations, so that both spellings are treated alike. Existing alignment
+  files stay valid; nothing needs to be collated again.
+
 ## 0.8.2 (6 December 2026)
 
 * **Help → Check for updates**: when there was nothing newer, the window ended with a stray “null”. It now says

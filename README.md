@@ -109,7 +109,8 @@ online until you push. Work cycle: edit → Publish → check the published file
   (or Esc). A plain click in the list shows one passage as before. The choice is remembered for the browser session.
 * **Merge and split passages**: with several passages shown that follow one another, **Merge…** makes one passage
   of them under the `xml:id` of the first, in the edition and in every witness file (only the tags between them
-  are removed). **Split…**, with one passage shown, divides it in two: click in the edition's text where the
+  are removed). A witness that has these passages in another order than the edition (a transposition) keeps its
+  order: its text is joined as it stands, and the apparatus shows the transposition. **Split…**, with one passage shown, divides it in two: click in the edition's text where the
   second passage begins; each witness is marked at the matching place, going by the alignment, for you to check
   and move; then give the two parts their ids. Notes follow their passage. Both are saved straight away to all the
   files as one git commit (save your other changes first), each file's text is checked to be letter for letter

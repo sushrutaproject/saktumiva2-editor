@@ -61,9 +61,21 @@ test('merge in witnesses: both, only the first, only the second, by corresp, non
   assert.match(r.content, /<p xml:id="T.1">abc<\/p>/);
 });
 
+test('merge in a witness that has the passages in another order: joined in its own order', () => {
+  let r = R.mergeInFile({...file(tei('<p xml:id="T.2">b</p>\n<p xml:id="T.1">a</p>')), ids: ['T.1', 'T.2']});
+  assert.equal(r.status, 'merged'); assert.equal(r.reordered, true);
+  assert.match(r.content, /<p xml:id="T.1">b\na<\/p>/);
+  assert.match(r.why, /T\.2 \+ T\.1 → T\.1 \(in the order of this file/);
+  r = R.mergeInFile({...file(tei('<l corresp="#T.3">c</l><l corresp="#T.1">a</l><l corresp="#T.2">b</l>')), ids: ['T.1', 'T.2', 'T.3']});
+  assert.match(r.content, /<l corresp="#T.1">cab<\/l>/);
+  r = R.mergeInFile({...file(tei('<p xml:id="T.1">a</p><p xml:id="T.2">b</p>')), ids: ['T.1', 'T.2']});
+  assert.equal(r.reordered, false);
+});
+
 test('merge refuses what it cannot do safely', () => {
   const bad = (body, re, ids = ['T.1', 'T.2']) => assert.throws(() => R.mergeInFile({...file(tei(body)), ids}), re);
-  bad('<p xml:id="T.2">b</p><p xml:id="T.1">a</p>', /another order/);
+  bad('<p xml:id="T.2">b</p><p xml:id="T.3">c</p><p xml:id="T.1">a</p>', /between T.2 and T.1/);
+  bad('<div xml:id="T.1"><p xml:id="T.2">b</p></div>', /inside/);
   bad('<p xml:id="T.1">a</p><p xml:id="T.3">c</p><p xml:id="T.2">b</p>', /between T.1 and T.2/);
   bad('<p xml:id="T.1">a</p><lg xml:id="T.2"><l>b</l></lg>', /same kind/);
   bad('<div><p xml:id="T.1">a</p></div><div><p xml:id="T.2">b</p></div>', /not side by side/);

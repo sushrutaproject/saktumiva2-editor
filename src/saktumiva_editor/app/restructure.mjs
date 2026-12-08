@@ -99,6 +99,8 @@ function duplicateIds(doc) {
 
 // ---------------------------------------------------------------- merge
 // `ids`: the passages, in the order of the edition; the first id is kept.
+// A witness may have the passages in another order (a transposition): they are then joined in the order
+// of that file, so that its text stays as it is, and the result is told so (`reordered`).
 // Returns {status, content, doc}: status is 'merged' (several elements became one), 'renamed' (only a later
 // passage is in this file: it now carries the first id), 'unchanged' (only the first, or none of them).
 // Throws an Error that says why this file cannot be merged.
@@ -112,6 +114,9 @@ export function mergeInFile({raw, doc, span, ids, edition = false, name = 'the f
   }
   if (!present.length) return {status: 'unchanged', content: raw, doc, warnings: [], why: 'has none of these passages'};
   const edits = [], warnings = [];
+  const wanted = present.map(p => p.id).join(' ');
+  present.sort((a, b) => a.el.compareDocumentPosition(b.el) & 4 ? -1 : 1);   // the order of this file
+  const reordered = present.map(p => p.id).join(' ') !== wanted;
   const first = present[0];
   const sp0 = rawSpan(first.el, first.id, raw, span);
   const tag0 = relabelTag(sp0.tag, first.el, from, keep);
@@ -120,8 +125,7 @@ export function mergeInFile({raw, doc, span, ids, edition = false, name = 'the f
     const spans = [sp0];
     for (let i = 1; i < present.length; i++) {
       const a = present[i - 1], b = present[i];
-      if (!(a.el.compareDocumentPosition(b.el) & 4) || a.el.contains(b.el))
-        throw new Error(`${b.id} does not come after ${a.id} here (the passages are in another order)`);
+      if (a.el.contains(b.el)) throw new Error(`${b.id} is inside ${a.id} here`);
       if (a.el.parentNode !== b.el.parentNode) throw new Error(`${a.id} and ${b.id} are not side by side (they are in different <${b.el.parentNode.nodeName}> elements)`);
       if (a.el.nodeName !== b.el.nodeName) throw new Error(`${a.id} is a <${a.el.nodeName}> and ${b.id} a <${b.el.nodeName}>: only elements of the same kind can be merged`);
       for (let n = a.el.nextSibling; n !== b.el; n = n.nextSibling) {
@@ -156,8 +160,9 @@ export function mergeInFile({raw, doc, span, ids, edition = false, name = 'the f
     && newDoc.getElementsByTagNameNS('*', '*').length === doc.getElementsByTagNameNS('*', '*').length - (present.length - 1)
     && !duplicateIds(newDoc).length;
   if (!sound) throw new Error('the result did not pass the check of its text (nothing was changed)');
-  return {status: present.length > 1 ? 'merged' : 'renamed', content, doc: newDoc, warnings, n: present.length,
-          why: present.length > 1 ? `${present.map(p => p.id).join(' + ')} → ${keep}` : `has only ${first.id}: relabelled ${keep}`};
+  return {status: present.length > 1 ? 'merged' : 'renamed', content, doc: newDoc, warnings, n: present.length, reordered,
+          why: present.length > 1 ? `${present.map(p => p.id).join(' + ')} → ${keep}${reordered ? ' (in the order of this file, which differs from the edition’s)' : ''}`
+                                  : `has only ${first.id}: relabelled ${keep}`};
 }
 
 // ---------------------------------------------------------------- positions in a passage

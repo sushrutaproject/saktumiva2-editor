@@ -1870,6 +1870,7 @@ async function openMerge() {
     filesReport(rows),
     bad ? h('p', {class: 'error'}, 'Nothing can be merged until the files marked above are put right (for instance with a witness’s “edit”, or in your XML editor); then reload this page.') : null,
     warnings.length ? h('ul', {}, ...warnings.map(w => h('li', {}, w))) : null,
+    rows.some(r => r.res?.reordered) ? h('p', {}, `${rows.filter(r => r.res?.reordered).map(r => r.f.siglum).join(', ')}: these passages stand in another order than in the edition. Their text is joined as it stands in the file, in that order; the apparatus of ${keep} will show the transposition.`) : null,
     corrected.length ? h('p', {class: 'error'}, `The alignment of ${corrected.join(', ')} was corrected by hand. It will be replaced by a fresh collation of the merged passage (the corrected one stays in git history).`) : null,
     wayBack());
   $('#btn-rs-go').disabled = bad;

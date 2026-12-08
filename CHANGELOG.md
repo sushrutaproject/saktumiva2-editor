@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.6 (8 December 2026)
+
+* **Merge…**: passages could not be merged when a witness had them in another order than the edition (“… does
+  not come after … here”). Such a witness is now merged too: its passages are joined in the order in which they
+  stand in its file, so that its text is not changed, and the merged passage carries the `xml:id` of the
+  edition. The dialog names these witnesses; the apparatus of the merged passage shows the transposition.
+  The passages must still stand side by side in the witness, with no other passage between them.
+
 ## 0.8.5 (8 December 2026)
 
 * **PDF of this chapter**: the Roman font, of the headings, the sigla and the notes, can be chosen in the dialog.

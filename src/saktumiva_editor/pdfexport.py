@@ -322,6 +322,19 @@ class Converter:
         return '\n'.join(out), intro
 
 
+# The Roman fonts that TeX Live has, as saktumiva-edition.sty knows them (\EdRomanFont). Any other
+# name is that of a font installed on the computer (Brill, say).
+ROMAN_FONTS = {'pagella': 'TeX Gyre Pagella', 'termes': 'TeX Gyre Termes', 'bonum': 'TeX Gyre Bonum',
+               'schola': 'TeX Gyre Schola', 'heros': 'TeX Gyre Heros', 'adventor': 'TeX Gyre Adventor',
+               'libertinus': 'Libertinus Serif', 'junicode': 'Junicode'}
+
+
+def roman_font(o):
+    """The Roman font the options ask for: None for the style file's own (TeX Gyre Pagella)."""
+    v = ' '.join(str((o or {}).get('romanFont') or '').split())
+    return None if v.lower() in ('', 'pagella') else v.lower() if v.lower() in ROMAN_FONTS else v
+
+
 # The page of the book: 155 x 235 mm, a text area of 95 x 185 mm, 20 mm above it and 30 mm below.
 BOOK_PAGE = (155, 235)
 BOOK_TEXT = (95, 185)
@@ -382,7 +395,7 @@ def to_latex(xml, opts=None):
     title = r'\\ '.join(line(x) for x in str(o.get('title') or 'Critical edition').split('\n') if x.strip())
     defs = [('EdRunningHead', o.get('runningHead')), ('EdVariantsLabel', o.get('variantsLabel')),
             ('EdSeparateLabel', o.get('separateLabel')), ('EdNotesLabel', o.get('notesLabel')),
-            ('EdDevanagariFont', o.get('font'))]
+            ('EdDevanagariFont', o.get('font')), ('EdRomanFont', roman_font(o))]
     tex = (r'''% Written by the Saktumiva editor. Typeset with XeLaTeX (three times, for the line numbers);
 % saktumiva-edition.sty, RomDev.tec, sanskrit-hyphenations.tex and Sanskrit2003.ttf must be beside this file.
 \documentclass[11pt]{book}
@@ -423,7 +436,7 @@ def font_missing(reason):
     return bool(reason) and reason.startswith('The font ')
 
 
-def source_zip(name, tex, font=None):
+def source_zip(name, tex, font=None, roman=None):
     """The LaTeX file and what it needs, to typeset elsewhere (on Overleaf, say)."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -440,7 +453,14 @@ zip file: it has to be installed where the file is typeset. On Overleaf, upload 
 the project and put the file's name (with .ttf or .otf) in place of the font's name. Without that
 line the edition is set in Sanskrit 2003 (Sanskrit2003.ttf, in this zip file).
 ''' if font else '''The Devanagari font is Sanskrit 2003 (Sanskrit2003.ttf, in this zip file; it is in the public domain).
-'''))
+''') + (f'''
+The Roman font is {roman}, named at the top of {name}.tex (\\EdRomanFont). It is not in this zip file
+and not part of TeX Live: it has to be installed where the file is typeset. On Overleaf, upload the
+font's files to the project and see the fontspec manual for naming them. Without that line the
+Roman font is TeX Gyre Pagella.
+''' if roman and roman not in ROMAN_FONTS else f'''
+The Roman font is {ROMAN_FONTS[roman]}, which is part of TeX Live.
+''' if roman else ''))
     return buf.getvalue()
 
 

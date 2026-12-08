@@ -142,12 +142,14 @@ online until you push. Work cycle: edit → Publish → check the published file
   your notes; the content of each `<trailer>` is a note in the margin. This needs TeX on your computer
   ([TeX Live](https://www.tug.org/texlive/) or MiKTeX, with XeLaTeX); the Devanagari font, Sanskrit 2003, comes
   with the editor, and the dialog offers Sanskrit 2020 and Tiro Devanagari Sanskrit as well, if they are
-  installed on your computer. Without TeX, or
+  installed on your computer. The Roman font (headings, sigla, notes) is TeX Gyre Pagella; the dialog also offers
+  TeX Gyre Termes, Bonum, Schola, Heros and Adventor, Libertinus Serif and Junicode, which are part of TeX Live,
+  and [Brill](https://brill.com/page/510271), if it is installed on your computer. Without TeX, or
   with the button **LaTeX source**, you get a zip file with the LaTeX file and everything it needs, to typeset
   elsewhere, e.g. on [Overleaf](https://www.overleaf.com) (New Project → Upload Project, then Menu → Compiler →
   XeLaTeX). Under **Page** you can choose the paper size, the text area and the font sizes of the text and the
   apparatus; left empty, they are those of the book (155 × 235 mm, text area 95 × 185 mm, text 17.28 pt,
-  apparatus 9 pt). The headings, the font and the page you choose in the dialog are stored in
+  apparatus 9 pt). The headings, the fonts and the page you choose in the dialog are stored in
   `editor.config.json` as `"pdf"`.
 * **Data export** (top bar) → **NEXUS for SplitsTree…**: a character matrix of the aligned readings of the section
   (or one passage), as Saktumiva's matrix editor exports it, to open in SplitsTree. Options: the witnesses, Kac or

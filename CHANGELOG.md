@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.5 (8 December 2026)
+
+* **PDF of this chapter**: the Roman font, of the headings, the sigla and the notes, can be chosen in the dialog.
+  It was and by default is TeX Gyre Pagella; the others are TeX Gyre Termes, Bonum, Schola, Heros and Adventor,
+  Libertinus Serif and Junicode, which are part of TeX Live, and Brill, which has to be installed on your
+  computer. In saktumiva-edition.sty the font is `\EdRomanFont` (`pagella`, `termes`, `bonum`, `schola`, `heros`,
+  `adventor`, `libertinus`, `junicode`, or the name of an installed font).
+
 ## 0.8.4 (8 December 2026)
 
 * **PDF of this chapter**: a prose paragraph now begins without an indent, and a little space follows it.

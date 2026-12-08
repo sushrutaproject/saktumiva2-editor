@@ -14,6 +14,12 @@
 % Sanskrit 2003 (Omkarananda Ashram Himalayas; here version 1.05 of 2004) is in the public domain
 % and comes with the editor.
 \providecommand{\EdDevanagariFont}{Sanskrit2003.ttf}
+% the Roman font, of the headings, the sigla, the notes and all else that is not Devanagari: one of
+%   pagella termes bonum schola heros adventor   (TeX Gyre)
+%   libertinus                                   (Libertinus Serif)
+%   junicode                                     (Junicode)
+% which are in TeX Live, or the name of an installed font, e.g. Brill (https://brill.com/page/510271)
+\providecommand{\EdRomanFont}{pagella}
 \providecommand{\EdVariantsLabel}{MS variants}%     heading of the layer of manuscript readings
 \providecommand{\EdSeparateLabel}{Variants from the printed edition}% heading of the second layer
 \providecommand{\EdNotesLabel}{Notes}%              heading of the notes
@@ -38,9 +44,19 @@
 \setmainlanguage{sanskrit}
 \newfontfamily\sanskritfont[Mapping=RomDev,Script=Devanagari]{\EdDevanagariFont}
 \setotherlanguage{english}
-% TeX Gyre Pagella, by file name: it is in every TeX Live, but not always known to the system
-\newfontfamily\englishfont[Extension=.otf, UprightFont=*-regular, ItalicFont=*-italic,
-  BoldFont=*-bold, BoldItalicFont=*-bolditalic, Ligatures=TeX]{texgyrepagella}
+% The Roman font (\EdRomanFont). The fonts of TeX Live are loaded by file name: they are in every
+% TeX Live, but not always known to the system.
+\newcommand{\Ed@gyre}[1]{\newfontfamily\englishfont[Extension=.otf, UprightFont=*-regular,
+  ItalicFont=*-italic, BoldFont=*-bold, BoldItalicFont=*-bolditalic, Ligatures=TeX]{texgyre#1}}
+\newcommand{\Ed@family}[1]{\newfontfamily\englishfont[Extension=.otf, UprightFont=*-Regular,
+  ItalicFont=*-Italic, BoldFont=*-Bold, BoldItalicFont=*-BoldItalic, Ligatures=TeX]{#1}}
+\@for\Ed@x:=pagella,termes,bonum,schola,heros,adventor\do{%
+  \expandafter\edef\csname Ed@roman@\Ed@x\endcsname{\noexpand\Ed@gyre{\Ed@x}}}
+\@namedef{Ed@roman@libertinus}{\Ed@family{LibertinusSerif}}
+\@namedef{Ed@roman@junicode}{\Ed@family{Junicode}}
+\@ifundefined{Ed@roman@\EdRomanFont}%
+  {\newfontfamily\englishfont[Ligatures=TeX]{\EdRomanFont}}% an installed font, by its name
+  {\@nameuse{Ed@roman@\EdRomanFont}}
 
 % Layout of the notes
 \Xnotefontsize{\EdNotesSize}

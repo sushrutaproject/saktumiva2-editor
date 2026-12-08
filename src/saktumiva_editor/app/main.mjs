@@ -2587,6 +2587,7 @@ function pdfSettings() {
     separate,
     separateLabel: saved.separateLabel ?? (year ? `Variants from the ${year} edition` : 'Variants from the printed edition'),
     font: saved.font || '',   // '': Sanskrit 2003, which comes with the editor
+    romanFont: saved.romanFont || '',   // '': TeX Gyre Pagella
     // the page, in mm, and the font sizes, in pt; '': as in the book (155 × 235 mm, text area 95 × 185 mm)
     ...Object.fromEntries(PDF_PAGE.map(k => [k, saved[k] ?? ''])),
   };
@@ -2620,6 +2621,7 @@ function openPdf() {
   $('#pdf-variants').value = o.variantsLabel;
   $('#pdf-separate-label').value = o.separateLabel;
   $('#pdf-font').value = [...$('#pdf-font').options].some(op => op.value === o.font) ? o.font : '';
+  $('#pdf-roman-font').value = [...$('#pdf-roman-font').options].some(op => op.value === o.romanFont) ? o.romanFont : '';
   for (const k of PDF_PAGE) $(PDF_FIELDS[k]).value = o[k];
   const paper = o.paperWidth === '' && o.paperHeight === '' ? '' : `${o.paperWidth || 155}x${o.paperHeight || 235}`;
   $('#pdf-paper').value = [...$('#pdf-paper').options].some(op => op.value === paper) ? paper : 'other';
@@ -2635,7 +2637,7 @@ async function runPdf(source) {
   const ch = pdfChapter();
   const pdf = {runningHead: $('#pdf-head').value.trim(), variantsLabel: $('#pdf-variants').value.trim() || 'MS variants',
     separate: [...$('#pdf-separate').querySelectorAll('input:checked')].map(i => i.value), separateLabel: $('#pdf-separate-label').value.trim(),
-    font: $('#pdf-font').value};
+    font: $('#pdf-font').value, romanFont: $('#pdf-roman-font').value};
   const paper = $('#pdf-paper').value;
   if (paper !== 'other') [$('#pdf-paper-w').value, $('#pdf-paper-h').value] = paper ? paper.split('x') : ['', ''];
   for (const k of PDF_PAGE) { const v = $(PDF_FIELDS[k]).value.trim(); pdf[k] = v === '' ? '' : Number(v); }
@@ -2709,7 +2711,7 @@ $('#btn-help').addEventListener('click', () => showInfo('Using the editor',
   h('h3', {}, 'Trivial variants'), h('p', {}, 'Settings lists Saktumiva’s normalizations (final nasals, visarga sandhi, b/v …): readings that differ only in these ways are kept as “minor” readings, not variants. Each witness’s <scriptNote>s (e.g. script-ba-va) are obeyed for that witness alone.'),
   h('h3', {}, 'Publishing'), h('p', {}, '“Publish” writes a separate file (named in Settings) containing your edition and notes followed by Saktumiva’s apparatus for every passage (<standOff type="apparatus">), using your corrected alignments where you made them. The alignment files are brought up to date in the same step, and the whole is one git commit. Your edition file itself is not changed.'),
   h('h3', {}, 'Notes'), h('p', {}, 'Select a word and press “Add note here”. The anchor and the <standOff> note are created with matching ids. Edit or delete notes in the Notes panel.'),
-  h('h3', {}, 'Data export'), h('p', {}, 'PDF of this chapter: the chapter of the open passage as a printed critical edition, with the text in Devanagari, numbered lines, and the apparatus and your notes at the foot of the page. It is typeset on your computer, which needs TeX (XeLaTeX); without TeX, or with “LaTeX source”, you get a zip file to typeset elsewhere, e.g. on Overleaf. The Devanagari font is Sanskrit 2003, which comes with the editor; Sanskrit 2020 and Tiro Devanagari Sanskrit can be chosen if they are installed on your computer. Under Page you can choose the paper size, the text area and the font sizes; left empty, they are those of the book.'),
+  h('h3', {}, 'Data export'), h('p', {}, 'PDF of this chapter: the chapter of the open passage as a printed critical edition, with the text in Devanagari, numbered lines, and the apparatus and your notes at the foot of the page. It is typeset on your computer, which needs TeX (XeLaTeX); without TeX, or with “LaTeX source”, you get a zip file to typeset elsewhere, e.g. on Overleaf. The Devanagari font is Sanskrit 2003, which comes with the editor; Sanskrit 2020 and Tiro Devanagari Sanskrit can be chosen if they are installed on your computer. The Roman font, of the headings, the sigla and the notes, is TeX Gyre Pagella; the other TeX Gyre fonts, Libertinus Serif and Junicode, which come with TeX, can be chosen instead, and Brill if it is installed on your computer. Under Page you can choose the paper size, the text area and the font sizes; left empty, they are those of the book.'),
   h('p', {}, 'NEXUS for SplitsTree: a character matrix of the aligned readings of the whole section (or this passage), as Saktumiva’s matrix editor exports it. Choose the witnesses (the edition itself is left out unless you tick it) and whether to normalize spellings, merge word groups and count gaps. Passages not yet collated are collated first.'),
   h('h3', {}, 'Stemma'), h('p', {}, 'If the edition’s teiHeader has a <stemma format="nexml"> (in <xenoData>, as SplitsTree6 or Saktumiva write it), the Stemma button draws it: the sigla at the leaves, branch lengths in proportion or one step per generation. Download SVG saves the drawing.'),
   h('h3', {}, 'Keys'), h('p', {}, h('kbd', {}, 'Alt ↑/↓'), ' previous/next passage · ', h('kbd', {}, 'E'), ' edit text · ', h('kbd', {}, 'A'), ' correct alignment · ', h('kbd', {}, 'N'), ' add note · ', h('kbd', {}, 'Ctrl Z'), ' undo · ', h('kbd', {}, 'Ctrl S'), ' save · ', h('kbd', {}, 'Esc'), ' cancel editing'),

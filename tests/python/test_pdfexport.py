@@ -154,3 +154,23 @@ def test_letter_of_a_number_stays_roman():
 def test_prose_paragraphs():
     tex, _ = latex()
     assert '\\pend\\EdProseSkip\n' in tex and '\\end{sloka}\n\\pend\\bigskip\n' in tex
+
+
+def test_roman_font():
+    assert 'EdRomanFont' not in latex()[0] and 'EdRomanFont' not in latex(romanFont='pagella')[0]
+    assert r'\newcommand{\EdRomanFont}{junicode}' in latex(romanFont='Junicode')[0]
+    tex, _ = latex(romanFont='Brill')
+    assert r'\newcommand{\EdRomanFont}{Brill}' in tex
+    readme = lambda roman: zipfile.ZipFile(io.BytesIO(pdfexport.source_zip('SS.3.5', tex, None, roman))).read('README.txt').decode()
+    assert 'Roman font' not in readme(None)
+    assert 'The Roman font is Libertinus Serif, which is part of TeX Live.' in readme('libertinus')
+    assert 'The Roman font is Brill' in readme('Brill') and 'has to be installed' in readme('Brill')
+
+
+@pytest.mark.skipif(pdfexport.find_xelatex() is None, reason='no XeLaTeX')
+@pytest.mark.parametrize('font', list(pdfexport.ROMAN_FONTS))
+def test_roman_fonts_typeset(font):
+    pdf, reason = pdfexport.typeset('x', latex(romanFont=font)[0], passes=1)
+    assert pdf and not reason
+    pdf, reason = pdfexport.typeset('x', latex(romanFont='No Such Roman')[0], passes=1) if font == 'pagella' else (None, 'The font ')
+    assert not pdf and pdfexport.font_missing(reason)

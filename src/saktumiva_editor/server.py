@@ -428,7 +428,8 @@ class Handler(SimpleHTTPRequestHandler):
                 (self._export_dir() / f'{name}.pdf').write_bytes(pdf)
                 return self._json({**out, 'kind': 'pdf', 'file': f'{name}.pdf'})
             out.update(noTeX=pdfexport.find_xelatex() is None, reason=reason, fontMissing=pdfexport.font_missing(reason))
-        (self._export_dir() / f'{name}-latex.zip').write_bytes(pdfexport.source_zip(name, tex, ' '.join(str((req.get('options') or {}).get('font') or '').split())))
+        (self._export_dir() / f'{name}-latex.zip').write_bytes(pdfexport.source_zip(name, tex, ' '.join(str((req.get('options') or {}).get('font') or '').split()),
+                                                                                   pdfexport.roman_font(req.get('options'))))
         return self._json({**out, 'kind': 'zip', 'file': f'{name}-latex.zip'})
 
     def _export_file(self, name):

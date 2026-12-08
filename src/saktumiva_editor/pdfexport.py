@@ -260,6 +260,11 @@ class Converter:
         # not where the text gives its own number (… || 16 ||)
         if number and self.number and not re.search(r'[|/।॥]\s*[\d०-९]+[a-z]?\s*[|/।॥]+\s*$', plain):
             tail = dandas(('' if plain.endswith('|') else ' ||') + number + '||')
+        else:
+            # the text's own number: its letter (55a) stays roman as well
+            out = re.sub(r'(/\s*[\d०-९]+)([a-z])(\s*/+\s*(?:\\Note\{.*)?)$', r'\1\\textenglish{\2}\3', out, flags=re.S)
+        # RomDev would make the letter of a number (55a) Devanagari
+        tail = re.sub(r'(\d)([a-z])(?=/)', r'\1\\textenglish{\2}', tail)
         # the number goes before a note mark that closes the passage
         m = re.search(r'((?:\\Note\{(?:[^{}]|\{[^{}]*\})*\})+)$', out)
         out = out[:m.start()] + tail + m.group(1) if m else out + tail
@@ -313,7 +318,7 @@ class Converter:
             if verse:
                 out.append('\\pstart\n\\begin{sloka}\n' + tex + '\n\\end{sloka}\n\\pend\\bigskip\n')
             else:
-                out.append('\\pstart\n' + tex + '\n\\pend\n')
+                out.append('\\pstart\n' + tex + '\n\\pend\\EdProseSkip\n')
         return '\n'.join(out), intro
 
 

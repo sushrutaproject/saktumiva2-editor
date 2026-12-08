@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.4 (8 December 2026)
+
+* **PDF of this chapter**: a prose paragraph now begins without an indent, and a little space follows it.
+  The space is `\EdProseSkip` in saktumiva-edition.sty (`\smallskip`), which a .tex file can define otherwise.
+* **PDF of this chapter**: the letter of a passage number such as 55a was set in Devanagari (॥५५अ॥). It now
+  stays roman (॥५५a॥), also where the text gives the number itself.
+
 ## 0.8.3 (6 December 2026)
 
 * **“remove avagrahas”** still gave variants such as *athāto 'nnapānarakṣākalpaṃ* ] *athāto nnapānarakṣākalpaṃ*.

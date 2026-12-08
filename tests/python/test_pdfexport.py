@@ -140,3 +140,17 @@ def test_empty_verse_lines_and_own_numbers():
     assert 'iti ha //19//' in body
     log = "Package reledmac Warning: File `X.1.1' not found on input line 18.\n! LaTeX Error: There's no line here to end.\n"
     assert pdfexport.explain(log).startswith("! LaTeX Error: There's no line here")
+
+
+def test_letter_of_a_number_stays_roman():
+    # RomDev would make the a of 55a Devanagari
+    xml = CHAPTER.replace('SS.3.5.4', 'SS.3.5.55a')
+    assert r'vinaśyanti //55\textenglish{a}//' in pdfexport.to_latex(xml)[0]
+    # also where the text gives the number itself
+    xml = CHAPTER.replace('na vinaśyanti ||', 'na vinaśyanti || 55a ||')
+    assert r'vinaśyanti // 55\textenglish{a} //' in pdfexport.to_latex(xml)[0]
+
+
+def test_prose_paragraphs():
+    tex, _ = latex()
+    assert '\\pend\\EdProseSkip\n' in tex and '\\end{sloka}\n\\pend\\bigskip\n' in tex

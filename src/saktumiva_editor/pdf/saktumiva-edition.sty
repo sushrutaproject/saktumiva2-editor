@@ -9,7 +9,7 @@
 %
 % The .tex file may define these before loading the package:
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{saktumiva-edition}[2026/12/04 Critical edition exported by the Saktumiva editor]
+\ProvidesPackage{saktumiva-edition}[2026/12/08 Critical edition exported by the Saktumiva editor]
 % the Devanagari font: a font file beside this file, or the name of an installed font.
 % Sanskrit 2003 (Omkarananda Ashram Himalayas; here version 1.05 of 2004) is in the public domain
 % and comes with the editor.
@@ -100,6 +100,9 @@
 \newcommand{\sig}[2][]{\textenglish{#2\textsuperscript{#1}}}
 % a reference in the right margin
 \newcommand{\EdMargin}[1]{\ledsidenote{\textenglish{\footnotesize #1}}}
+% prose: no indent at the start of a paragraph, and a little space after it
+\AtBeginDocument{\setlength{\parindent}{0pt}}
+\providecommand{\EdProseSkip}{\smallskip}
 % verses: one line each, ragged right
 \newenvironment{sloka}{\list{}{\raggedright}\item\relax}{\endlist}
 

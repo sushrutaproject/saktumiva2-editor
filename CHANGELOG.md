@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.7 (9 December 2026)
+
+* **PDF of this chapter**: the heavy sparkle ❈ printed as an empty box, since neither the Devanagari font nor
+  the Roman fonts have it. ⋇ (division times), of TeX Gyre Pagella, is now printed in its place, in the text,
+  the apparatus, the notes and the headings, whatever Roman font is chosen. It is `\EdSparkle` in
+  saktumiva-edition.sty, which a .tex file can define otherwise.
+
 ## 0.8.6 (8 December 2026)
 
 * **Merge…**: passages could not be merged when a witness had them in another order than the edition (“… does

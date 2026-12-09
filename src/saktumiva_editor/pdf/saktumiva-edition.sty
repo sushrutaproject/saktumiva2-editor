@@ -106,6 +106,14 @@
   {\let\curfamily\f@family\let\curshape\f@shape\let\curseries\f@series\sanskritfont}
   {\fontfamily{\curfamily}\fontshape{\curshape}\fontseries{\curseries}\selectfont}
 
+% ❈ (U+2748, heavy sparkle) is in none of these fonts and would print as an empty box. In its place
+% ⋇ (U+22C7, division times) is printed, from TeX Gyre Pagella, whatever the Roman font is.
+% To print something else, redefine \EdSparkle in the .tex file.
+\newfontfamily\Ed@symbolfont{texgyrepagella-regular.otf}
+\providecommand{\EdSparkle}{{\Ed@symbolfont\char"22C7}}
+\catcode"2748=\active
+\protected\def^^^^2748{\EdSparkle}
+
 % What the .tex file uses
 \renewcommand{\omit}{\emph{\textenglish{om.}}}
 \newcommand{\add}{\emph{\textenglish{add.}}}

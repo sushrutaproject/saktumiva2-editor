@@ -175,3 +175,40 @@ def test_the_choice_is_remembered_for_the_session(page):
     assert len(selection(page)) == 1
     assert page.locator('#btn-several').get_attribute('aria-pressed') == 'true'
     assert page.locator('.pitem .pcheck').first.is_visible()
+
+
+@pytest.fixture
+def verse_page(browser, server, sushruta):
+    """The edition with SS.3.1.1 and SS.3.1.2 inside <lg n="99">: one verse made of two passages."""
+    import re
+    ed = sushruta / SECTION / 'provisional-edition_sarirasthana_new.xml'
+    s = ed.read_text(encoding='utf-8')
+    a = s.index('<lg xml:id="SS.3.1.1">')
+    b = s.index('</lg>', s.index('<lg xml:id="SS.3.1.2">')) + len('</lg>')
+    assert re.fullmatch(r'<lg xml:id="SS\.3\.1\.1">.*?</lg>\s*<lg xml:id="SS\.3\.1\.2">.*?</lg>', s[a:b], re.S)
+    ed.write_text(s[:a] + '<lg n="99">' + s[a:b] + '</lg>' + s[b:], encoding='utf-8')
+    st, r = server.post('/api/open', {'folder': str(sushruta / SECTION)})
+    assert st == 200, r
+    ctx = browser.new_context(viewport={'width': 1400, 'height': 900})
+    pg = ctx.new_page()
+    pg.goto(server.base + '/')
+    pg.wait_for_function('window.__editor && window.__editor.S.current')
+    pg.wait_for_selector('.pitem[data-id="SS.3.1.1"]')
+    yield pg
+    ctx.close()
+
+
+def test_a_verse_of_several_passages_is_shown_whole(verse_page):
+    page = verse_page
+    assert page.locator('.pitem.grp').evaluate_all('els => els.map(e => e.dataset.id)') == ['SS.3.1.1', 'SS.3.1.2']
+    assert 'gfirst' in item(page, 'SS.3.1.1').get_attribute('class') and 'glast' in item(page, 'SS.3.1.2').get_attribute('class')
+    # a plain click on either part shows both, each with its own heading and apparatus
+    item(page, 'SS.3.1.2').click()
+    assert selection(page) == ['SS.3.1.1', 'SS.3.1.2']
+    assert page.locator('#passage-chapter').inner_text() == 'verse 99, in 2 passages'
+    assert page.locator('#passage .mpass').evaluate_all('els => els.map(e => e.dataset.id)') == ['SS.3.1.1', 'SS.3.1.2']
+    # a part is opened alone by its heading; a passage outside the verse opens alone as before
+    page.locator('#passage .mpass[data-id="SS.3.1.1"] .mopen').click()
+    assert selection(page) == ['SS.3.1.1'] and page.locator('#reading-tools').is_visible()
+    item(page, 'SS.3.1.3').click()
+    assert selection(page) == ['SS.3.1.3']

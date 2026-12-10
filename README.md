@@ -99,6 +99,11 @@ online until you push. Work cycle: edit → Publish → check the published file
 * **Passage list** (left): every `lg`, `p` and `l` with an `xml:id`. A dot marks unsaved changes.
 * **Text** (centre): the passage as it stands in the edition file. Underlined words have variants.
   Click one to find its apparatus entry.
+* **A verse in several passages**: where one verse of the edition is spread over two or more passages (a witness
+  has its parts in different places, say, so that they cannot be merged), put an `<lg>` without an `xml:id`
+  around them: `<lg n="26"><lg xml:id="…21b">…</lg><lg xml:id="…28">…</lg></lg>`. The passage list joins them
+  with a bracket, and a click on either shows the whole verse, each part with its own apparatus; a part's id
+  above its text opens it alone. The PDF sets the wrapper as one verse.
 * **Several passages at once**: Shift-click a passage in the list to show the range from the one clicked last,
   Ctrl-click (⌘-click on a Mac) to add or remove one; **Show several** above the list gives each passage a tick
   box for the same. The passages are shown in document order, each under its `xml:id`, as continuous text; the

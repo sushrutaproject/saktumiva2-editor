@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.8 (10 December 2026)
+
+* **A verse in several passages**: two passages cannot be merged when a witness has other text between them.
+  They can be kept apart and still be one verse: put an `<lg>` without an `xml:id` around them in the edition,
+  as in `<lg n="26"><lg xml:id="SS.6.64.21b">…</lg><lg xml:id="SS.6.64.28">…</lg></lg>`. The editor now knows
+  such a verse: the passage list joins its parts with a bracket, and a click on either part shows them
+  together, each with its own apparatus and witnesses. A part's id above its text opens it alone, for editing.
+  The files are not changed, and the PDF already set such a wrapper as one verse.
+
 ## 0.8.7 (9 December 2026)
 
 * **PDF of this chapter**: the heavy sparkle ❈ printed as an empty box, since neither the Devanagari font nor

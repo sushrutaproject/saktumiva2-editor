@@ -181,7 +181,19 @@ function reindex() {
     S.chapter.set(xmlid(el), head ? head.textContent.trim().replace(/[\[\]]/g, '') : '');
   }
   idPrefix = S.cfg.idPrefix ?? commonPrefix(S.blocks);
+  // Verses made of several passages: an <lg> without an xml:id that holds two or more passages, as in
+  // <lg n="26"><lg xml:id="…21b">…</lg><lg xml:id="…28">…</lg></lg>. The passages stay apart, each with its
+  // own apparatus (a witness may have them in different places); the list shows them together.
+  S.groups = new Map();   // passage id -> {ids, n}
+  const inWrapper = new Map();
+  for (const id of S.blocks) {
+    const p = S.byId.get(id).parentNode;
+    if (p && p.nodeType === 1 && p.localName === 'lg' && !xmlid(p)) { if (!inWrapper.has(p)) inWrapper.set(p, []); inWrapper.get(p).push(id); }
+  }
+  for (const [p, ids] of inWrapper) if (ids.length > 1) { const g = {ids, n: p.getAttribute('n') || ''}; for (const id of ids) S.groups.set(id, g); }
 }
+const verseName = g => g.n ? `verse ${g.n}` : 'one verse';
+const groupOfSelection = ids => { const g = S.groups.get(ids[0]); return g && g.ids.length === ids.length && g.ids.every((id, i) => id === ids[i]) ? g : null; };
 
 // ================================================================ passage list
 const firstWords = el => {
@@ -202,7 +214,10 @@ function renderList() {
     const ch = S.chapter.get(id);
     if (ch !== lastCh) { frag.append(h('div', {class: 'chapter'}, ch || '—')); lastCh = ch; }
     const sel = isMulti() && S.selection.includes(id);
-    frag.append(h('div', {class: 'pitem' + (id === S.current ? ' current' : '') + (sel ? ' selected' : ''), 'data-id': id, role: 'option',
+    const grp = S.groups.get(id);
+    const gcls = grp ? ' grp' + (grp.ids[0] === id ? ' gfirst' : '') + (grp.ids[grp.ids.length - 1] === id ? ' glast' : '') : '';
+    frag.append(h('div', {class: 'pitem' + (id === S.current ? ' current' : '') + (sel ? ' selected' : '') + gcls, 'data-id': id, role: 'option',
+                          title: grp ? `Part of ${verseName(grp)} (${grp.ids.map(shortId).join(' + ')}): a click shows the parts together` : null,
                           'aria-selected': String(sel || id === S.current), onclick: e => listClick(e, id)},
       h('input', {type: 'checkbox', class: 'pcheck', tabindex: '-1', 'aria-label': `Show ${id} with the others`, checked: sel || (S.several && id === S.current),
                   title: 'Show this passage together with the others (or Ctrl-click / Cmd-click the passage)'}),
@@ -252,7 +267,11 @@ function listClick(e, id) {
   const onBox = e.target.classList?.contains('pcheck');
   const toggle = e.ctrlKey || e.metaKey || onBox;
   const shift = e.shiftKey;
-  if (!toggle && !shift) { openPassage(id); return; }
+  if (!toggle && !shift) {
+    const grp = S.groups.get(id);   // a verse of several passages is shown whole
+    if (grp) showSeveral(grp.ids, id, {keepScroll: true}); else openPassage(id);
+    return;
+  }
   if (shift) window.getSelection()?.removeAllRanges();   // Shift-click selects text in the list otherwise
   const order = [...document.querySelectorAll('#passage-list .pitem')].map(x => x.dataset.id);
   const r = clickSelect({selection: S.selection.length ? S.selection : [S.current], anchor: S.anchor ?? S.current,
@@ -289,7 +308,8 @@ function showSeveral(ids, focus, opts = {}) {
   rememberSelection();
   setMultiUI(true);
   $('#passage-id').textContent = selectionLabel(ids, S.blocks);
-  $('#passage-chapter').textContent = `${ids.length} passages`;
+  const grp = groupOfSelection(ids);
+  $('#passage-chapter').textContent = grp ? `${verseName(grp)}, in ${ids.length} passages` : `${ids.length} passages`;
   focused = null;
   S.appRanges = [];
   renderPassage(); renderNotes(); renderWitnesses();

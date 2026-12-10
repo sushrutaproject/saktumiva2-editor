@@ -293,6 +293,11 @@ a.button { font: inherit; border: 1px solid var(--line); background: var(--panel
 #passage-list.several .pcheck { display: inline-block; }
 .pitem.selected { background: var(--accent-soft); border-left-color: var(--accent); }
 .pitem.selected.current { box-shadow: inset 0 0 0 1px var(--accent); }
+/* passages that make one verse (an <lg> without xml:id around them): joined by a bracket */
+.pitem.grp { position: relative; }
+.pitem.grp::before { content: ""; position: absolute; left: 5px; top: 0; bottom: 0; width: 4px; border-left: 2px solid var(--muted); }
+.pitem.grp.gfirst::before { top: 7px; border-top: 2px solid var(--muted); }
+.pitem.grp.glast::before { bottom: 7px; border-bottom: 2px solid var(--muted); }
 #passage-list { user-select: none; }
 
 .passage .mpass + .mpass { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }

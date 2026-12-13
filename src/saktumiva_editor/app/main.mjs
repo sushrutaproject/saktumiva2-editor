@@ -2244,8 +2244,11 @@ function splicePublished(doc) {
   for (const [a, b, t] of edits) raw = raw.slice(0, a) + t + raw.slice(b);
   // header: XML declaration, stylesheet and the polyfill Saktumiva's pages use
   raw = raw.replace(/^\uFEFF?\s*<\?xml\s[^?]*\?>\s*/, '').replace(/<\?xml-stylesheet[^>]*\?>\s*/g, '');
+  // The script is loaded relative to the edition file; lib/ sits one folder up,
+  // as in edition.xsl's <xsl:import href="../lib/…">. A string gives another path.
+  const polyfill = typeof S.cfg.publishPolyfill === 'string' ? S.cfg.publishPolyfill : '../lib/js/xslt-polyfill.min.js';
   if (S.cfg.publishPolyfill !== false && !raw.includes('xslt-polyfill'))
-    raw = raw.replace(/<TEI\b[^>]*>/, m => m + '\n<script src="./lib/js/xslt-polyfill.min.js" xmlns="http://www.w3.org/1999/xhtml"></script>');
+    raw = raw.replace(/<TEI\b[^>]*>/, m => m + `\n<script src="${polyfill}" xmlns="http://www.w3.org/1999/xhtml"></script>`);
   const sheet = S.cfg.publishStylesheet ?? 'edition.xsl';
   raw = '<?xml version="1.0" encoding="UTF-8"?>\n' + (sheet ? `<?xml-stylesheet type="text/xsl" href="${sheet}"?>\n` : '') + raw;
   parseXML(raw, S.publishTo);   // must be well-formed

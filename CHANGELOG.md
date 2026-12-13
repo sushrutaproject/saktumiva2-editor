@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.10 (13 December 2026)
+
+* **Publish**: the published edition loaded the XSLT polyfill from `./lib/js/`, but `lib/` is one folder above
+  the edition, so in browsers without built-in XSLT the `.xml` page stayed blank. The script is now loaded from
+  `../lib/js/xslt-polyfill.min.js`. **publishPolyfill** in `editor.config.json` may also be set to another path.
+  Editions published with an earlier version should be published again.
+
 ## 0.8.9 (12 December 2026)
 
 * **PDF of this chapter**: under Page, the number of the first page can be given, and the page numbers can

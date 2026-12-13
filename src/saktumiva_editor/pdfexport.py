@@ -379,6 +379,14 @@ def page_setup(o):
     # the leading as in the book: 22 pt on 17.28 pt for the text, 11 on 9 for the notes
     if ts:
         defs.append(('EdTextSize', rf'\fontsize{{{ts:g}pt}}{{{round(ts * 22 / 17.28, 2):g}pt}}\selectfont'))
+    fp = number(o, 'firstPage', 1, 9999, 'The number of the first page')
+    if fp is not None and fp != int(fp):
+        raise ValueError(f'The number of the first page must be a whole number: {fp:g}')
+    if fp and fp != 1:
+        defs.append(('EdFirstPage', f'{int(fp)}'))
+    # alternating: 1, 3, 5 …, the pages of one side where a translation faces the text
+    if o.get('pageNumbers') == 'alternating':
+        defs.append(('EdPageStep', '2'))
     if ns:
         defs.append(('EdNotesSize', rf'\fontsize{{{ns:g}pt}}{{{round(ns * 11 / 9, 2):g}pt}}\selectfont'))
     return defs

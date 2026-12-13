@@ -155,7 +155,8 @@ online until you push. Work cycle: edit → Publish → check the published file
   elsewhere, e.g. on [Overleaf](https://www.overleaf.com) (New Project → Upload Project, then Menu → Compiler →
   XeLaTeX). Under **Page** you can choose the paper size, the text area and the font sizes of the text and the
   apparatus; left empty, they are those of the book (155 × 235 mm, text area 95 × 185 mm, text 17.28 pt,
-  apparatus 9 pt). The headings, the fonts and the page you choose in the dialog are stored in
+  apparatus 9 pt), the number of the first page, and whether the page numbers run on (1, 2, 3 …) or alternate
+  (1, 3, 5 …, or 2, 4, 6 …: the pages of one side of a book that has the translation on the facing pages). The headings, the fonts and the page you choose in the dialog are stored in
   `editor.config.json` as `"pdf"`.
 * **Data export** (top bar) → **NEXUS for SplitsTree…**: a character matrix of the aligned readings of the section
   (or one passage), as Saktumiva's matrix editor exports it, to open in SplitsTree. Options: the witnesses, Kac or

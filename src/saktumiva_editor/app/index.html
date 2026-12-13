@@ -253,6 +253,14 @@
       <input id="pdf-text-size" type="number" min="6" max="36" step="any" placeholder="17.28" aria-label="Font size of the text in pt"> pt text,
       <input id="pdf-notes-size" type="number" min="5" max="24" step="any" placeholder="9" aria-label="Font size of the apparatus and notes in pt"> pt apparatus
     </div>
+    <label for="pdf-first-page">Page numbers</label>
+    <div class="pdf-pair">
+      from <input id="pdf-first-page" type="number" min="1" max="9999" step="1" placeholder="1" aria-label="Number of the first page">,
+      <select id="pdf-page-numbers" aria-label="How the page numbers run">
+        <option value="">running (1, 2, 3 …)</option>
+        <option value="alternating">alternating (1, 3, 5 …), for a translation on the facing pages</option>
+      </select>
+    </div>
     <h4>Layers of the apparatus</h4>
     <label for="pdf-variants">Heading of the manuscripts’ readings</label>
     <input id="pdf-variants">

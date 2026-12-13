@@ -174,3 +174,12 @@ def test_roman_fonts_typeset(font):
     assert pdf and not reason
     pdf, reason = pdfexport.typeset('x', latex(romanFont='No Such Roman')[0], passes=1) if font == 'pagella' else (None, 'The font ')
     assert not pdf and pdfexport.font_missing(reason)
+
+
+def test_page_numbers():
+    assert 'EdFirstPage' not in latex()[0] and 'EdPageStep' not in latex(firstPage=1, pageNumbers='running')[0]
+    tex, _ = latex(firstPage=12, pageNumbers='alternating')
+    assert r'\newcommand{\EdFirstPage}{12}' in tex and r'\newcommand{\EdPageStep}{2}' in tex
+    for bad in (0, 2.5, 'x'):
+        with pytest.raises(ValueError):
+            latex(firstPage=bad)

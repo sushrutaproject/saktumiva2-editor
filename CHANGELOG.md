@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.9 (12 December 2026)
+
+* **PDF of this chapter**: under Page, the number of the first page can be given, and the page numbers can
+  alternate (1, 3, 5 …, or 2, 4, 6 … from an even first page) instead of running on: the pages of one side of a
+  book that has the translation on the facing pages. All pages are then left-hand or all right-hand pages, with
+  the same running head. The chapter begins on the first page even where that is a left-hand page. In
+  saktumiva-edition.sty these are `\EdFirstPage` and `\EdPageStep` (1, or 2 for alternating numbers).
+
 ## 0.8.8 (10 December 2026)
 
 * **A verse in several passages**: two passages cannot be merged when a witness has other text between them.

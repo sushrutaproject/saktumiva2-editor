@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* **Publish**: the XSLT polyfill `<script>` now goes inside `<teiHeader><xenoData>`, after `</fileDesc>`, instead of
+  directly under `<TEI>`, where it made the file fail TEI validation. A script already at the old place is moved.
+
 ## 0.8.10 (13 December 2026)
 
 * **Publish**: the published edition loaded the XSLT polyfill from `./lib/js/`, but `lib/` is one folder above

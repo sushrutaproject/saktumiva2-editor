@@ -2247,8 +2247,15 @@ function splicePublished(doc) {
   // The script is loaded relative to the edition file; lib/ sits one folder up,
   // as in edition.xsl's <xsl:import href="../lib/…">. A string gives another path.
   const polyfill = typeof S.cfg.publishPolyfill === 'string' ? S.cfg.publishPolyfill : '../lib/js/xslt-polyfill.min.js';
-  if (S.cfg.publishPolyfill !== false && !raw.includes('xslt-polyfill'))
-    raw = raw.replace(/<TEI\b[^>]*>/, m => m + `\n<script src="${polyfill}" xmlns="http://www.w3.org/1999/xhtml"></script>`);
+  // It goes in <teiHeader><xenoData>, where TEI allows elements of other
+  // namespaces (directly under <TEI> it fails TEI validation); browsers run it there too.
+  if (S.cfg.publishPolyfill !== false && !/<xenoData\b[^>]*>\s*<script\b[^>]*xslt-polyfill/.test(raw)) {
+    raw = raw.replace(/[ \t]*<script\b[^>]*xslt-polyfill[^>]*?(?:\/>|>\s*<\/script>)[ \t]*\n?/g, '');
+    const tag = `<script src="${polyfill}" xmlns="http://www.w3.org/1999/xhtml"></script>`;
+    if (/<\/fileDesc>/.test(raw))
+      raw = raw.replace(/([ \t]*)<\/fileDesc>/, (m, ind) => `${m}\n${ind}<xenoData>\n${ind}    ${tag}\n${ind}</xenoData>`);
+    else raw = raw.replace(/<TEI\b[^>]*>/, m => m + '\n' + tag);
+  }
   const sheet = S.cfg.publishStylesheet ?? 'edition.xsl';
   raw = '<?xml version="1.0" encoding="UTF-8"?>\n' + (sheet ? `<?xml-stylesheet type="text/xsl" href="${sheet}"?>\n` : '') + raw;
   parseXML(raw, S.publishTo);   // must be well-formed

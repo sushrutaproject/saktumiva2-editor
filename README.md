@@ -70,8 +70,8 @@ needed, and it is saved as **`editor.config.json`** in the section folder:
   `<edition>_with-apparatus.xml`).
 * **alignmentsDir** (`alignments`), **settingsFrom** (an alignment file whose collation settings are used),
   **collation**, **apparatus**, **extraIgnoreTags**, **scriptNoteRules**: see Settings below.
-* **publishStylesheet** / **publishPolyfill**: the `<?xml-stylesheet?>` and the XSLT polyfill script put at the
-  top of the published file (both are used only if the section has an `edition.xsl`). The
+* **publishStylesheet** / **publishPolyfill**: the `<?xml-stylesheet?>` at the top of the published file and the XSLT
+  polyfill script put in its `<teiHeader><xenoData>` (both are used only if the section has an `edition.xsl`). The
   script is loaded from `../lib/js/xslt-polyfill.min.js`; set **publishPolyfill** to a path to use another.
 * **idPrefix**: the part of the passage ids left out in the passage list (by default the first part
   they all share, e.g. `SS.` or `ch1.`).

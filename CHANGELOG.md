@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (16 December 2026)
 
 * **Saving and git**: when git refuses a commit (a lock file left behind, another git program busy in the
   repository), the file is still saved, but the editor now says in red that it is not in git, and the status
@@ -18,7 +18,6 @@
 * The editor now needs **Python 3.11** or later: Python 3.10 has had no security fixes since October 2026.
   The tests run on Python 3.11 and 3.14, and the browser tests of Merge, Split and Settings now run on
   GitHub with the others.
-
 * **Publish**: the XSLT polyfill `<script>` now goes inside `<teiHeader><xenoData>`, after `</fileDesc>`, instead of
   directly under `<TEI>`, where it made the file fail TEI validation. A script already at the old place is moved.
 

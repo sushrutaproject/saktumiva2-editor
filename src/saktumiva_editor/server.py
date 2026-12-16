@@ -7,9 +7,11 @@ that "Check for updates" asks GitHub for the latest release, and your browser fe
 manuscript images from the archives' IIIF servers.
 
 Every save:
-  * refuses if the file changed on disk since it was loaded,
+  * refuses if the file's content changed on disk since it was loaded,
   * refuses if the new file is not well-formed XML or has duplicate xml:ids,
-  * writes the file, then commits it to git if the folder is in a git repo.
+  * writes the file, then commits it to git if the folder is in a git repo,
+    and says so when git refuses the commit.
+A save of several files (merge, split) writes all of them or, if one fails, none.
 Only the Python standard library is used.
 """
 
@@ -18,6 +20,7 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -69,6 +72,79 @@ def _no_window():
 def in_git_repo(folder: Path) -> bool:
     r = git(folder, 'rev-parse', '--is-inside-work-tree')
     return bool(r and r.returncode == 0 and r.stdout.strip() == 'true')
+
+
+# ------------------------------------------------------------------ the version of a file on disk
+
+def file_stamp(path: Path) -> str:
+    """What the page is given as the version of a file it loaded ("mtimes" in the API): the modification
+    time and a fingerprint of the content. A save is refused when the file's content is no longer the one
+    the page loaded, even if the time stamp is the same (a restored Dropbox version, a copy made by
+    cp -p or rsync); a file only touched, with the same content, can still be saved over."""
+    return f'{os.stat(path).st_mtime_ns}-{hashlib.sha256(path.read_bytes()).hexdigest()[:20]}'
+
+
+def unchanged_since(path: Path, base) -> bool:
+    """Whether the file on disk is still the version `base` (a stamp from file_stamp) stands for."""
+    try:
+        now = file_stamp(path)
+    except OSError:
+        return False
+    base = str(base or '')
+    if '-' not in base:          # a bare modification time
+        return base == now.split('-')[0]
+    return base.split('-', 1)[1] == now.split('-', 1)[1]
+
+
+class WriteFailed(OSError):
+    """A save could not be written. `message` says what happened, and whether the files are as they were."""
+    def __init__(self, message):
+        super().__init__(message)
+        self.message = message
+
+
+def replace_together(pairs):
+    """Write each (path, text) pair, all or none: every text goes to a temporary file first, and then the
+    files are swapped in. If anything fails, the files already swapped get their old content back and the
+    temporary files are removed. Raises WriteFailed."""
+    tmps, done, old = [], [], {}
+    try:
+        for path, text in pairs:
+            tmp = path.with_name(path.name + '.saving')
+            tmps.append(tmp)
+            tmp.write_text(text, encoding='utf-8', newline='')
+            if path.exists():
+                try:
+                    shutil.copymode(path, tmp)      # keep the file's permissions (git records them)
+                except OSError:
+                    pass
+        old = {path: path.read_bytes() if path.exists() else None for path, _ in pairs}
+        for (path, _), tmp in zip(pairs, tmps):
+            os.replace(tmp, path)
+            done.append(path)
+    except OSError as e:
+        lost = []
+        for path in reversed(done):
+            try:
+                if old[path] is None:
+                    path.unlink()
+                else:
+                    back = path.with_name(path.name + '.restoring')
+                    back.write_bytes(old[path])
+                    os.replace(back, path)
+            except OSError:
+                lost.append(path.name)
+        names = ', '.join(p.name for p, _ in pairs)
+        if lost:
+            raise WriteFailed(f'{names} could not be written ({e}), and {", ".join(lost)} could not be put back as '
+                              'it was: restore it from git (History) before going on.') from e
+        raise WriteFailed(f'{names} could not be written ({e}). Nothing was changed: the files are as they were.') from e
+    finally:
+        for tmp in tmps:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
 
 
 # ------------------------------------------------------------------ checks
@@ -229,7 +305,7 @@ class Handler(SimpleHTTPRequestHandler):
             mtimes = {}
             for f in files:
                 if f and (self.folder / f).exists():
-                    mtimes[f] = str(os.stat(self.folder / f).st_mtime_ns)
+                    mtimes[f] = file_stamp(self.folder / f)
             root = project.find_project_root(self.folder)
             return self._json({'config': cfg, 'publishTo': publish_target(cfg), 'folder': str(self.folder),
                                'section': self.folder.name, 'project': project.project_name(root),
@@ -314,8 +390,7 @@ class Handler(SimpleHTTPRequestHandler):
         if probs:
             return self._json({'ok': False, 'errors': probs}, 422)
         project.write_config(folder, own)
-        commit = self._commit([CONFIG_NAME], 'Saktumiva editor: section set up', folder)
-        return self._json({'ok': True, 'commit': commit})
+        return self._json({'ok': True, **self._commit([CONFIG_NAME], 'Saktumiva editor: section set up', folder)})
 
     def _open(self, req):
         folder = Path(req.get('folder') or '').expanduser().resolve()
@@ -397,12 +472,13 @@ class Handler(SimpleHTTPRequestHandler):
         if aligns and cfg.get('writeAlignments', True) is not False:
             written += self._store_alignments(cfg, aligns)
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(path.name + '.saving')
-        tmp.write_text(content, encoding='utf-8', newline='')
-        os.replace(tmp, path)
+        try:
+            replace_together([(path, content)])
+        except WriteFailed as e:
+            return self._json({'ok': False, 'errors': [e.message]}, 500)
         written.append(target)
-        commit = self._commit(written, req.get('message') or f'Published {target} with apparatus')
-        return self._json({'ok': True, 'target': target, 'written': len(written), 'commit': commit})
+        return self._json({'ok': True, 'target': target, 'written': len(written),
+                           **self._commit(written, req.get('message') or f'Published {target} with apparatus')})
 
     # ---------------------------------------------------------- PDF export
     # The files are kept with the editor's cache, not in the project, and fetched by name.
@@ -455,8 +531,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json({'ok': False, 'errors': [f'{key} must be an object']}, 400)
                 cfg[key] = req[key]
         project.write_config(self.folder, cfg)
-        commit = self._commit([CONFIG_NAME], 'Editor settings changed')
-        return self._json({'ok': True, 'commit': commit})
+        return self._json({'ok': True, **self._commit([CONFIG_NAME], 'Editor settings changed')})
 
     def _store_alignments(self, cfg, aligns):
         adir = self._safe(cfg.get('alignmentsDir', 'alignments'))
@@ -475,23 +550,41 @@ class Handler(SimpleHTTPRequestHandler):
         if errors:
             return self._json({'ok': False, 'errors': errors}, 422)
         written = self._store_alignments(cfg, aligns)
-        commit = self._commit(written, message or 'Alignment files (generated)')
-        return self._json({'ok': True, 'written': written, 'commit': commit})
+        return self._json({'ok': True, 'written': written, **self._commit(written, message or 'Alignment files (generated)')})
 
     def _commit(self, written, msg, folder=None):
+        """Commit the files just written. Returns the fields for the answer to the page:
+        {'commit': hash}; {'commit': None} where there is no git or nothing changed; or
+        {'commit': None, 'commitError': why} where git refused, so the page can say that the
+        save is not in git's history."""
         folder = folder or self.folder
         if not written or not in_git_repo(folder):
-            return None
+            return {'commit': None}
         ident = []
         who = git(folder, 'config', 'user.email')
         if not (who and who.stdout.strip()):
             ident = ['-c', 'user.name=Saktumiva editor', '-c', 'user.email=editor@localhost']
-        git(folder, 'add', '--', *written)
+        r = git(folder, 'add', '--', *written)
+        if r is None or r.returncode != 0:
+            return self._commit_failed(r)
+        staged = git(folder, 'diff', '--cached', '--quiet', '--', *written)
+        if staged is not None and staged.returncode == 0:
+            return {'commit': None}         # the files are as in the last commit: nothing to record
         r = git(folder, *ident, 'commit', '-m', msg.strip(), '--', *written)
-        if r and r.returncode == 0:
-            h = git(folder, 'rev-parse', '--short', 'HEAD')
-            return h.stdout.strip() if h else None
-        return None
+        if r is None or r.returncode != 0:
+            return self._commit_failed(r)
+        h = git(folder, 'rev-parse', '--short', 'HEAD')
+        return {'commit': h.stdout.strip() if h else None}
+
+    @staticmethod
+    def _commit_failed(r):
+        if r is None:
+            why = 'git did not answer'
+        else:
+            lines = [l.strip() for l in ((r.stderr or '') + '\n' + (r.stdout or '')).splitlines() if l.strip()]
+            why = ' '.join(lines[:3])[:300] or f'git stopped with code {r.returncode}'
+        sys.stderr.write(f'Saved, but not committed to git: {why}\n')
+        return {'commit': None, 'commitError': why}
 
     def _restructure(self, req):
         """Passages merged or split: the edition and the witness files change together, in one commit.
@@ -507,7 +600,7 @@ class Handler(SimpleHTTPRequestHandler):
         if any(not isinstance(f.get('content'), str) for f in files):
             return self._json({'ok': False, 'errors': ['no content to save']}, 400)
         paths = {n: self._safe(n) for n in names}
-        changed = [f['file'] for f in files if str(os.stat(paths[f['file']]).st_mtime_ns) != str(f.get('baseMtime'))]
+        changed = [f['file'] for f in files if not unchanged_since(paths[f['file']], f.get('baseMtime'))]
         if changed:
             return self._json({'ok': False, 'conflict': True, 'errors': [
                 f'{", ".join(changed)} changed on disk since you opened the section (perhaps in another editor). '
@@ -518,13 +611,10 @@ class Handler(SimpleHTTPRequestHandler):
         if errors:
             return self._json({'ok': False, 'errors': errors[:20]}, 422)
 
-        tmps = []
-        for f in files:
-            tmp = paths[f['file']].with_name(paths[f['file']].name + '.saving')
-            tmp.write_text(f['content'], encoding='utf-8', newline='')
-            tmps.append((tmp, paths[f['file']]))
-        for tmp, path in tmps:
-            os.replace(tmp, path)
+        try:
+            replace_together([(paths[f['file']], f['content']) for f in files])
+        except WriteFailed as e:
+            return self._json({'ok': False, 'errors': [e.message]}, 500)
         written = list(names)
         # the alignment files of passages that no longer exist, or whose text is now different
         removed = []
@@ -540,9 +630,9 @@ class Handler(SimpleHTTPRequestHandler):
                 removed.append(rel)
                 if tracked and tracked.returncode == 0:
                     written.append(rel)
-        commit = self._commit(written, req.get('message') or 'Passages merged or split via Saktumiva editor')
-        return self._json({'ok': True, 'mtimes': {n: str(os.stat(paths[n]).st_mtime_ns) for n in names},
-                           'written': names, 'removed': removed, 'commit': commit})
+        return self._json({'ok': True, 'mtimes': {n: file_stamp(paths[n]) for n in names},
+                           'written': names, 'removed': removed,
+                           **self._commit(written, req.get('message') or 'Passages merged or split via Saktumiva editor')})
 
     def _save(self, req):
         cfg = load_config(self.folder)
@@ -550,8 +640,7 @@ class Handler(SimpleHTTPRequestHandler):
         if edition not in [cfg['edition']] + list(cfg.get('witnesses', [])):
             return self._json({'ok': False, 'errors': ['only the edition and witness files can be saved']}, 400)
         path = self._safe(edition)
-        cur_mtime = os.stat(path).st_mtime_ns
-        if str(cur_mtime) != str(req.get('baseMtime')):
+        if not unchanged_since(path, req.get('baseMtime')):
             return self._json({'ok': False, 'conflict': True, 'errors': [
                 f'{edition} has changed on disk since you opened it (perhaps in another editor). '
                 'Nothing was saved. Reload the page to pick up the new version.']}, 409)
@@ -564,16 +653,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({'ok': False, 'errors': errors}, 422)
 
         written = []
-        tmp = path.with_name(path.name + '.saving')
-        tmp.write_text(content, encoding='utf-8', newline='')
-        os.replace(tmp, path)
+        try:
+            replace_together([(path, content)])
+        except WriteFailed as e:
+            return self._json({'ok': False, 'errors': [e.message]}, 500)
         written.append(edition)
         if cfg.get('writeAlignments', True) and aligns:
             written += self._store_alignments(cfg, aligns)
 
-        commit = self._commit(written, req.get('message') or 'Edit via Saktumiva editor')
-        return self._json({'ok': True, 'mtime': str(os.stat(path).st_mtime_ns),
-                           'written': written, 'commit': commit,
+        return self._json({'ok': True, 'mtime': file_stamp(path),
+                           'written': written, **self._commit(written, req.get('message') or 'Edit via Saktumiva editor'),
                            'warnings': note_warnings(content)})
 
 

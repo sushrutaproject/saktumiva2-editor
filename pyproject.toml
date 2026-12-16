@@ -7,7 +7,7 @@ name = "saktumiva-editor"
 dynamic = ["version"]
 description = "A local editing screen for TEI critical editions collated with Saktumiva"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license-files = ["LICENSE"]
 authors = [{ name = "Dominik Wujastyk" }]
 dependencies = []

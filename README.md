@@ -27,7 +27,7 @@ opens in your web browser. Close the terminal window, or press Ctrl+C in it, to 
   silicon (M1 and later); on an Intel Mac, install it with Python (below).
 * **Windows**: SmartScreen may warn about an unknown publisher: choose *More info → Run anyway*.
 
-**With Python** (3.10 or later; for Intel Macs, or if you prefer), in its own virtual environment:
+**With Python** (3.11 or later; for Intel Macs, or if you prefer), in its own virtual environment:
 
 ```bash
 python3 -m venv ~/saktumiva-editor-env
@@ -93,7 +93,9 @@ recognising the edition file; `defaults` are settings for every section, which a
 `editor.config.json` can override.
 
 If the section is in a git repository, every save and every Publish is a git commit. Nothing goes
-online until you push. Work cycle: edit → Publish → check the published file → `git push`.
+online until you push. If git refuses a commit (for example because another git program is busy in the
+repository), the file is still saved, and the editor says so in red and shows "Saved, but not committed
+to git" until a later commit succeeds. Work cycle: edit → Publish → check the published file → `git push`.
 
 ## What it does
 
@@ -200,8 +202,10 @@ online until you push. Work cycle: edit → Publish → check the published file
   formatting elsewhere, writes the passage's alignment file to `alignments/`, and makes a git commit
   listing your edits. Undo (Ctrl+Z) works until you save; after that, use git (History button).
 
-Safety checks on every save: the file must not have been changed on disk meanwhile (e.g. in Oxygen),
-the result must be well-formed XML, and `xml:id`s must stay unique. New notes that point nowhere
+Safety checks on every save: the file's content must not have been changed on disk meanwhile (e.g. in
+Oxygen, or by restoring an older version in Dropbox), the result must be well-formed XML, and `xml:id`s
+must stay unique. Merge and Split change several files: they are written all together or, if one cannot
+be written, not at all. New notes that point nowhere
 are reported before saving.
 
 

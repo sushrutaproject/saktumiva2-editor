@@ -50,6 +50,7 @@ const shortId = id => idPrefix && id.startsWith(idPrefix) ? id.slice(idPrefix.le
 // ================================================================ state
 const S = {
   cfg: null, editionFile: null, raw: '', mtime: null, gitOn: false,
+  gitProblem: null,      // why git refused the last commit (null: the last save is in git)
   origDoc: null, doc: null, span: null, byId: new Map(), origById: new Map(), blocks: [], chapter: new Map(),
   witnesses: [], badFiles: [], collator: null, settingsSource: '',
   current: null, mode: 'read',
@@ -325,6 +326,19 @@ function refreshView() {
 }
 const needOne = () => { toast('This works on one passage at a time: click a passage’s heading (its id) to open it alone.', false, 5000); };
 
+// What became of a save's git commit, for the message after the save. A commit that git refused is
+// said plainly and stays in the status line until a later commit succeeds, since that save is then
+// not in the history (and cannot be reverted there).
+function commitNote(resp) {
+  if (resp.commit) S.gitProblem = null;
+  else if (resp.commitError) S.gitProblem = resp.commitError;
+  updateStatus();
+  return resp.commit ? ` — git commit ${resp.commit}`
+    : resp.commitError ? ` — but NOT committed to git: ${resp.commitError}` : '';
+}
+const commitBad = resp => Boolean(resp.commitError);
+const commitWait = (resp, ms) => resp.commitError ? Math.max(ms, 15000) : ms;
+
 // ================================================================ dirty tracking
 let origSer = new Map(), origNotes = new Map();
 const notesByPassage = doc => {
@@ -352,7 +366,9 @@ function updateStatus() {
   const n = S.log.length;
   const st = $('#status');
   if (n) { st.textContent = `${n} unsaved change${n > 1 ? 's' : ''}`; st.className = 'status dirty'; }
+  else if (S.gitProblem) { st.textContent = 'Saved, but not committed to git'; st.className = 'status dirty'; }
   else { st.textContent = S.gitOn ? 'All saved' : 'All saved (no git)'; st.className = 'status saved'; }
+  st.title = !n && S.gitProblem ? `git refused the last commit: ${S.gitProblem}. Commit the files yourself once git works again.` : '';
   $('#btn-save').disabled = n === 0 || S.mode !== 'read';
   $('#btn-publish').disabled = S.mode !== 'read' && S.mode !== 'publish';
   $('#btn-align').disabled = S.mode !== 'read' || isMulti() || !S.results.get(S.current)?.res.alignXML;
@@ -655,6 +671,7 @@ async function flushAlignments() {
       const r = await (await apiFetch('/api/alignments', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({alignments: {[id]: res.alignXML}, message: `Alignment for ${id} (generated)`})})).json().catch(() => ({ok: false}));
       if (!r.ok) console.warn('alignment not written', id, r);
+      else if (r.commitError) commitNote(r);
     }
   } finally { flushing = false; }
 }
@@ -1558,7 +1575,7 @@ async function saveAlignment() {
   const r = S.collator.apparatus(id, xml);
   S.results.set(id, {hash: serializeEl(S.byId.get(id)), res: {...r, alignXML: xml, source: 'file'}});
   endAligner();
-  toast(`Corrected alignment saved to ${S.cfg.alignmentsDir}/${id}.xml${resp.commit ? ` — git commit ${resp.commit}` : ''}. The editor will use it from now on.`, false, 7000);
+  toast(`Corrected alignment saved to ${S.cfg.alignmentsDir}/${id}.xml${commitNote(resp)}. The editor will use it from now on.`, commitBad(resp), commitWait(resp, 7000));
 }
 
 // ================================================================ correcting a witness transcription
@@ -1613,7 +1630,7 @@ async function saveWitness(w, el, txt) {
   S.mode = 'read'; updateStatus();
   renderWitnesses();
   collateCurrent();
-  toast(`Saved ${w.file}${resp.commit ? ` — git commit ${resp.commit}` : ''}. Collating the passage again.`, false, 6000);
+  toast(`Saved ${w.file}${commitNote(resp)}. Collating the passage again.`, commitBad(resp), commitWait(resp, 6000));
 }
 
 // ================================================================ edit text (visual)
@@ -1899,7 +1916,7 @@ async function openMerge() {
     if (!resp) return;
     S.selection = [keep]; S.current = keep;
     renderList(); openPassage(keep); updateStatus();
-    toast(`Merged into ${keep}: ${resp.written.length} file(s) changed${resp.commit ? ` — git commit ${resp.commit}` : ''}.`, false, 7000);
+    toast(`Merged into ${keep}: ${resp.written.length} file(s) changed${commitNote(resp)}.`, commitBad(resp), commitWait(resp, 7000));
     flushAlignments();
   };
 }
@@ -2036,8 +2053,8 @@ async function runSplit() {
   SP = null;
   S.selection = [firstId]; S.current = firstId;
   renderList(); showSeveral([firstId, secondId], firstId); updateStatus();
-  toast(`${id} is now ${firstId} and ${secondId}: ${resp.written.length} file(s) changed${resp.commit ? ` — git commit ${resp.commit}` : ''}.`
-    + (warnings.length ? ' Note: ' + warnings.join('; ') : ''), false, warnings.length ? 12000 : 7000);
+  toast(`${id} is now ${firstId} and ${secondId}: ${resp.written.length} file(s) changed${commitNote(resp)}.`
+    + (warnings.length ? ' Note: ' + warnings.join('; ') : ''), commitBad(resp), commitWait(resp, warnings.length ? 12000 : 7000));
   flushAlignments();
 }
 
@@ -2131,7 +2148,7 @@ async function save() {
   updateStatus();
   const extra = Object.keys(alignments).length ? ` and ${Object.keys(alignments).length} alignment file(s)` : '';
   for (const [id, xml] of Object.entries(alignments)) { S.pendingAlign.delete(id); S.alignFile.set(id, xml); }
-  toast(`Saved ${S.editionFile}${extra}${resp.commit ? ` — git commit ${resp.commit}` : ''}.`, false, 6000);
+  toast(`Saved ${S.editionFile}${extra}${commitNote(resp)}.`, commitBad(resp), commitWait(resp, 6000));
   flushAlignments();
 }
 
@@ -2198,7 +2215,7 @@ async function runPublish() {
   $('#pub-status').textContent = `Written: ${resp.target} with the apparatus of ${n} passages` +
     (fresh ? `; ${recollated} passage${recollated === 1 ? '' : 's'} collated afresh, ${kept} alignment${kept === 1 ? '' : 's'} corrected by hand kept as ${kept === 1 ? 'it is' : 'they are'}` : '') +
     (Object.keys(alignments).length ? `, and ${Object.keys(alignments).length} alignment files brought up to date` : '') +
-    (resp.commit ? ` — git commit ${resp.commit}.` : '.');
+    commitNote(resp) + '.';
   const parts = [];
   if (skipped.length) parts.push(h('p', {}, `${skipped.length} passage(s) have no apparatus:`), h('ul', {}, ...skipped.map(([id, why]) => h('li', {}, `${id}: ${why}`))));
   if (warned.length) parts.push(h('p', {}, `Saktumiva reported problems in ${warned.length} passage(s) (also recorded as comments in the file):`), h('ul', {}, ...warned.map(([id, w]) => h('li', {}, `${id}: ${w}`))));

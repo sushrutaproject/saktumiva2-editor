@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+* **Saving and git**: when git refuses a commit (a lock file left behind, another git program busy in the
+  repository), the file is still saved, but the editor now says in red that it is not in git, and the status
+  line reads “Saved, but not committed to git” until a later commit succeeds. Before, it said only “Saved”,
+  and Merge and Split pointed to a commit that did not exist.
+* **Saving**: a file changed on disk while the editor had it open is now recognised by its content, not only
+  by its time stamp. A change that kept the old time stamp (a version restored in Dropbox, a copy made with
+  `cp -p` or rsync) was overwritten without warning. A file that was only touched, with the same content, can
+  still be saved over.
+* **Merge and Split**: the edition and the witness files are written all together or not at all. If one
+  file could not be replaced (disk full, file locked), the files already replaced are put back as they were,
+  and no `.saving` files are left behind. Before, some files could carry the new `xml:id`s and others the old.
+* **Saving**: a file keeps its permissions when it is saved; before, an executable file lost that mark,
+  which git recorded as a change.
+* The editor now needs **Python 3.11** or later: Python 3.10 has had no security fixes since October 2026.
+  The tests run on Python 3.11 and 3.14, and the browser tests of Merge, Split and Settings now run on
+  GitHub with the others.
+
 * **Publish**: the XSLT polyfill `<script>` now goes inside `<teiHeader><xenoData>`, after `</fileDesc>`, instead of
   directly under `<TEI>`, where it made the file fail TEI validation. A script already at the old place is moved.
 

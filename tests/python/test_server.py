@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+from pathlib import Path
 from urllib.parse import quote
 
 from saktumiva_editor.server import Handler
@@ -207,3 +208,95 @@ def test_restructure_writes_several_files_in_one_commit_or_none(server, sushruta
     assert show.startswith('SS.3.1.1 + SS.3.1.2 merged')
     assert f'M\t03-su.sa/{ed}' in show and f'M\t03-su.sa/{wit}' in show and 'D\t03-su.sa/alignments/SS.3.1.1.xml' in show
     assert subprocess.run(['git', 'status', '--porcelain'], cwd=sushruta, capture_output=True, text=True).stdout.strip() == ''
+
+
+def _open_edition(server, rasendra):
+    folder = rasendra / 'chapter1'
+    setup_and_open(server, folder)
+    st, info = server.get('/api/config')
+    ed = info['config']['edition']
+    hdr = {'X-Saktumiva-Folder': quote(info['folder'])}
+    return folder, info, ed, (folder / ed).read_bytes().decode('utf-8'), hdr
+
+
+def test_save_says_when_git_refuses_the_commit(server, rasendra):
+    folder, info, ed, text, hdr = _open_edition(server, rasendra)
+    lock = rasendra / '.git' / 'index.lock'      # as left behind by a git that crashed, or by a sync
+    lock.write_text('')
+    try:
+        st, r = server.post('/api/save', {'file': ed, 'baseMtime': info['mtimes'][ed],
+                                          'content': text.replace('natvā', 'natvāX', 1)}, headers=hdr)
+    finally:
+        lock.unlink()
+    assert st == 200 and r['ok']                      # the file is saved …
+    assert (folder / ed).read_text(encoding='utf-8') != text
+    assert r['commit'] is None and r['commitError']   # … and the page is told that git has no record of it
+    assert 'index.lock' in r['commitError']
+
+
+def test_nothing_to_commit_is_not_an_error(server, rasendra):
+    folder, info, ed, text, hdr = _open_edition(server, rasendra)
+    st, r = server.post('/api/save', {'file': ed, 'baseMtime': info['mtimes'][ed], 'content': text}, headers=hdr)
+    assert st == 200 and r['commit'] is None and 'commitError' not in r
+
+
+def test_save_refuses_a_change_on_disk_that_kept_the_time_stamp(server, rasendra):
+    folder, info, ed, text, hdr = _open_edition(server, rasendra)
+    p = folder / ed
+    before = os.stat(p)
+    p.write_text(text.replace('natvā', 'OTHER-EDITOR', 1), encoding='utf-8')   # e.g. a restored Dropbox version
+    os.utime(p, ns=(before.st_atime_ns, before.st_mtime_ns))
+    st, r = server.post('/api/save', {'file': ed, 'baseMtime': info['mtimes'][ed],
+                                      'content': text.replace('natvā', 'natvāZ', 1)}, headers=hdr)
+    assert st == 409 and r['conflict']
+    assert 'OTHER-EDITOR' in p.read_text(encoding='utf-8')
+
+
+def test_a_file_only_touched_can_still_be_saved(server, rasendra):
+    folder, info, ed, text, hdr = _open_edition(server, rasendra)
+    p = folder / ed
+    os.utime(p, ns=(os.stat(p).st_atime_ns, os.stat(p).st_mtime_ns + 5_000_000_000))   # same content, newer time
+    st, r = server.post('/api/save', {'file': ed, 'baseMtime': info['mtimes'][ed],
+                                      'content': text.replace('natvā', 'natvāZ', 1)}, headers=hdr)
+    assert st == 200 and r['ok'], r
+
+
+def test_restructure_puts_everything_back_when_a_file_cannot_be_replaced(server, sushruta, monkeypatch):
+    from saktumiva_editor import server as srv
+    folder = sushruta / '03-su.sa'
+    st, r = server.post('/api/open', {'folder': str(folder)})
+    assert st == 200, r
+    st, info = server.get('/api/config')
+    ed, wit = info['config']['edition'], info['config']['witnesses'][0]
+    hdr = {'X-Saktumiva-Folder': quote(info['folder'])}
+    texts = {f: (folder / f).read_bytes() for f in (ed, wit)}
+    real, calls = os.replace, []
+
+    def failing_replace(a, b):        # the second file cannot be swapped in (disk full, file locked …)
+        calls.append(Path(b).name)
+        if Path(b).name == wit:
+            raise PermissionError(13, 'Permission denied', str(b))
+        return real(a, b)
+    monkeypatch.setattr(srv.os, 'replace', failing_replace)
+    files = [{'file': f, 'baseMtime': info['mtimes'][f],
+              'content': texts[f].decode('utf-8').replace('</TEI>', '<!-- changed --></TEI>')} for f in (ed, wit)]
+    st, r = server.post('/api/restructure', {'files': files, 'message': 'merge'}, headers=hdr)
+    monkeypatch.setattr(srv.os, 'replace', real)
+    assert st == 500 and not r['ok'] and 'Nothing was changed' in r['errors'][0], r
+    assert ed in calls                                     # the edition had been swapped in …
+    for f in (ed, wit):                                    # … and was put back
+        assert (folder / f).read_bytes() == texts[f]
+    assert not list(folder.glob('*.saving')) and not list(folder.glob('*.restoring'))
+    assert subprocess.run(['git', 'status', '--porcelain'], cwd=sushruta, capture_output=True, text=True).stdout.strip() == ''
+
+
+def test_a_save_keeps_the_file_permissions(server, rasendra):
+    if os.name == 'nt':
+        return
+    folder, info, ed, text, hdr = _open_edition(server, rasendra)
+    os.chmod(folder / ed, 0o755)
+    st, info = server.get('/api/config')
+    st, r = server.post('/api/save', {'file': ed, 'baseMtime': info['mtimes'][ed],
+                                      'content': text.replace('natvā', 'natvāX', 1)}, headers=hdr)
+    assert st == 200 and r['ok']
+    assert os.stat(folder / ed).st_mode & 0o777 == 0o755

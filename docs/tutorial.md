@@ -308,7 +308,7 @@ The first time only:
 
 ### With Python (Intel Macs, or Python users)
 
-If you have Python 3.10 or later, install the editor in its own virtual environment:
+If you have Python 3.11 or later, install the editor in its own virtual environment:
 
 ```bash
 python3 -m venv ~/saktumiva-editor-env

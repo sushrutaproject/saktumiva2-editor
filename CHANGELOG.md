@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+* **Unsaved changes are kept safe**: while there are unsaved changes, the editor keeps a recovery copy of them
+  with its own files (not in the project, so nothing for git or Dropbox), brought up to date every few
+  seconds. After a browser crash, a closed window or a computer that lost the tab, the editor names the
+  changes when the section is next opened and asks: **Restore them** or **Discard them**. Restored changes
+  are unsaved changes like any others; one Undo takes them away again. Before, they were lost. Text still
+  being typed in a passage is part of the copy only after Done.
+* **Saving**: when the file has changed on disk, the save is refused as before, but instead of “reload the
+  page” (which lost the changes) the editor now offers **Save my version as a copy**: the edition as you have
+  it is written beside the file as `….unsaved-<date and time>.xml`, not in git, to compare with the new file.
+  The same is offered for a recovery copy that belongs to an older version of the file.
+* **Security**: the editor's server now refuses requests that come from a page of another website (the
+  browser's `Sec-Fetch-Site` says so), so such a page cannot read the project's files; and XeLaTeX is
+  started with `-no-shell-escape`, so a PDF export cannot run programs whatever the computer's TeX settings.
+  No hole was known; both are precautions.
+* **Releases can be checked**: each release now carries `SHA256SUMS.txt` and a GitHub build attestation
+  (README, “Checking a download”). In the release workflow only the publishing step may write to the
+  repository, and the PyInstaller version is fixed in `packaging/requirements-build.txt`.
+
 ## 0.9.0 (16 December 2026)
 
 * **Saving and git**: when git refuses a commit (a lock file left behind, another git program busy in the

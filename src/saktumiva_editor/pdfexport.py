@@ -487,6 +487,10 @@ def explain(log):
     return 'XeLaTeX stopped without saying why.'
 
 
+# -no-shell-escape: the document cannot run programs (\write18), whatever this computer's TeX settings say
+XELATEX_FLAGS = ('-interaction=nonstopmode', '-halt-on-error', '-no-shell-escape')
+
+
 def typeset(name, tex, exe=None, passes=3, timeout=300):
     """Run XeLaTeX. Returns (pdf bytes, None) or (None, reason)."""
     exe = exe or find_xelatex()
@@ -501,7 +505,7 @@ def typeset(name, tex, exe=None, passes=3, timeout=300):
         log = d / f'{name}.log'
         for _ in range(passes):
             try:
-                r = subprocess.run([exe, '-interaction=nonstopmode', '-halt-on-error', f'{name}.tex'], cwd=d,
+                r = subprocess.run([exe, *XELATEX_FLAGS, f'{name}.tex'], cwd=d,
                                    capture_output=True, timeout=timeout, **flags)
             except subprocess.TimeoutExpired:
                 return None, 'XeLaTeX took too long and was stopped.'

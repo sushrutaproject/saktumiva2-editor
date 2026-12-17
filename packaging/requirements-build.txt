@@ -1,0 +1,3 @@
+# What the ready-made programs are built with (release.yml). The version is fixed so that a new
+# PyInstaller cannot change the programs unseen; Dependabot proposes updates, to be merged knowingly.
+pyinstaller==6.22.3

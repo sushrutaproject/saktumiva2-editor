@@ -12,6 +12,9 @@ Every save:
   * writes the file, then commits it to git if the folder is in a git repo,
     and says so when git refuses the commit.
 A save of several files (merge, split) writes all of them or, if one fails, none.
+Changes not yet saved are kept as a recovery copy with the editor's own files (not in the
+project), so that a browser crash or a closed window does not lose them.
+Requests made by a page of another website are refused.
 Only the Python standard library is used.
 """
 
@@ -24,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import xml.etree.ElementTree as ET
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -243,6 +247,13 @@ class Handler(SimpleHTTPRequestHandler):
         host = (self.headers.get('Host') or '').lower()
         return host in {f'127.0.0.1:{self.port}', f'localhost:{self.port}', f'[::1]:{self.port}'}
 
+    # Browsers say with every request where it comes from. A page of another website (or of another
+    # program on this computer) must not read the project's files or use the API; a request typed into
+    # the address bar ("none"), one from the editor's own pages, and one from a program that is not a
+    # browser (no such header) are let through.
+    def _foreign(self) -> bool:
+        return (self.headers.get('Sec-Fetch-Site') or '').lower() in ('cross-site', 'same-site')
+
     def _stale(self) -> bool:
         sent = unquote(self.headers.get('X-Saktumiva-Folder') or '')
         return bool(sent) and (self.folder is None or sent != str(self.folder))
@@ -276,6 +287,8 @@ class Handler(SimpleHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path.startswith('/api/') or u.path.startswith('/project/'):
+            if self._foreign():
+                return self.send_error(HTTPStatus.FORBIDDEN, 'Request from another website')
             if self._stale():
                 return self._refuse_stale()
         if u.path == '/api/state':
@@ -317,6 +330,8 @@ class Handler(SimpleHTTPRequestHandler):
                 if data.get('key') == q.get('key'):
                     return self._body(data['xml'].encode('utf-8'), 'application/xml; charset=utf-8')
             return self.send_error(HTTPStatus.NOT_FOUND)
+        if u.path == '/api/recovery':
+            return self._json({'recovery': self._recovery()})
         if u.path == '/api/export-file':
             return self._export_file(q.get('name', ''))
         if u.path == '/api/history':
@@ -345,6 +360,70 @@ class Handler(SimpleHTTPRequestHandler):
             return None
         d = paths.cache_dir() / hashlib.sha1(str(self.folder).encode()).hexdigest()[:12]
         return d / f'{block}.json'
+
+    # ---------------------------------------------------------- unsaved changes
+    # The page sends its unsaved state every few seconds while there are changes; it is kept with the
+    # editor's cache (not in the project: nothing for git or Dropbox to pick up) and offered again when
+    # the section is next opened. One copy per section folder.
+    def _recovery_file(self):
+        if not self.folder:
+            return None
+        return paths.cache_dir() / hashlib.sha1(str(self.folder).encode()).hexdigest()[:12] / 'unsaved-changes.recovery'
+
+    def _recovery(self):
+        f = self._recovery_file()
+        try:
+            data = json.loads(f.read_text(encoding='utf-8')) if f and f.is_file() else None
+        except (OSError, ValueError):
+            return None
+        return data if isinstance(data, dict) and data.get('folder') == str(self.folder) else None
+
+    def _set_recovery(self, req):
+        f = self._recovery_file()
+        if not isinstance(req, dict):
+            return self._json({'ok': False, 'errors': ['bad request']}, 400)
+        if req.get('clear'):
+            try:
+                f.unlink()
+            except OSError:
+                pass
+            return self._json({'ok': True})
+        cfg = load_config(self.folder)
+        if req.get('file') != cfg.get('edition') or not isinstance(req.get('doc'), str) or not isinstance(req.get('log'), list):
+            return self._json({'ok': False, 'errors': ['not a recovery copy of this edition']}, 400)
+        data = {'folder': str(self.folder), 'file': req['file'], 'base': str(req.get('base') or ''),
+                'doc': req['doc'], 'content': req.get('content') if isinstance(req.get('content'), str) else None,
+                'log': [str(l) for l in req['log']], 'saved': time.strftime('%Y-%m-%d %H:%M')}
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_name(f.name + '.saving')
+            tmp.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+            os.replace(tmp, f)
+        except OSError as e:
+            return self._json({'ok': False, 'errors': [str(e)]}, 500)
+        return self._json({'ok': True, 'saved': data['saved']})
+
+    def _save_copy(self, req):
+        """The edition as the page has it, written beside the edition file under a new name: for changes
+        that cannot be saved into the file itself because it has changed on disk. Not committed to git."""
+        cfg = load_config(self.folder)
+        edition, content = req.get('file'), req.get('content')
+        if edition != cfg.get('edition') or not isinstance(content, str):
+            return self._json({'ok': False, 'errors': ['only a copy of the edition can be saved']}, 400)
+        errors = check_xml(content, edition)
+        if errors:
+            return self._json({'ok': False, 'errors': errors[:20]}, 422)
+        src = self._safe(edition)
+        stamp = time.strftime('%Y-%m-%d-%H%M%S')
+        for n in range(100):
+            path = src.with_name(f'{src.stem}.unsaved-{stamp}{f"-{n}" if n else ""}{src.suffix}')
+            if not path.exists():
+                break
+        try:
+            replace_together([(path, content)])
+        except WriteFailed as e:
+            return self._json({'ok': False, 'errors': [e.message]}, 500)
+        return self._json({'ok': True, 'copy': os.path.relpath(path, self.folder)})
 
     # ---------------------------------------------------------- project chooser
     def _browse(self, path):
@@ -410,6 +489,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if not self._host_ok():
             return self.send_error(HTTPStatus.FORBIDDEN, 'Unknown host')
+        if self._foreign():
+            return self.send_error(HTTPStatus.FORBIDDEN, 'Request from another website')
         if (self.headers.get('Content-Type') or '').split(';')[0].strip() != 'application/json':
             return self.send_error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
         u = urlparse(self.path)
@@ -444,10 +525,12 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as e:
                 return self._json({'ok': False, 'error': str(e)}, 400)
             return self._json({'ok': True})
+        if u.path == '/api/recovery':
+            return self._set_recovery(req)   # not under the lock: it touches nothing in the project
         if u.path == '/api/export-pdf':
             return self._export_pdf(req)   # not under the lock: typesetting takes a while and writes nothing in the project
         handlers = {'/api/publish': self._publish, '/api/config': self._set_config, '/api/save': self._save,
-                    '/api/restructure': self._restructure,
+                    '/api/restructure': self._restructure, '/api/save-copy': self._save_copy,
                     '/api/alignments': lambda r: self._write_alignments(r.get('alignments') or {}, r.get('message'))}
         if u.path not in handlers:
             return self.send_error(HTTPStatus.NOT_FOUND)

@@ -3,6 +3,8 @@ name: Release
 # Push a tag such as v0.2.0 (matching __version__ in src/saktumiva_editor/__init__.py).
 # This builds the wheel and the ready-made programs and publishes them as a GitHub Release,
 # which is what "Help → Check for updates" looks at.
+# With the files go SHA256SUMS.txt (their checksums) and a GitHub build attestation, so that anyone
+# can check that a download is the file built here from this repository (README, "Checking a download").
 on:
   push:
     tags: ["v*"]
@@ -12,8 +14,9 @@ on:
         description: "Existing tag to (re)build, e.g. v0.1.0"
         required: true
 
+# The build jobs can only read the repository; only the last job, which publishes, may write.
 permissions:
-  contents: write
+  contents: read
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
@@ -59,7 +62,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python -m pip install . pyinstaller certifi
+      - run: python -m pip install . certifi -r packaging/requirements-build.txt
       - name: Build
         run: pyinstaller --onefile --name saktumiva-editor --collect-data saktumiva_editor --console packaging/entry.py
       - name: The program starts
@@ -89,6 +92,10 @@ jobs:
   release:
     needs: [wheel, executables]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write        # publish the release
+      id-token: write        # sign the attestation as this workflow
+      attestations: write    # store the attestation with the repository
     steps:
       - uses: actions/checkout@v7
         with:
@@ -98,6 +105,15 @@ jobs:
         with:
           path: release-files
           merge-multiple: true
+      - name: Checksums
+        run: |
+          cd release-files
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Build attestation
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: release-files/*
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}

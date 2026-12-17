@@ -300,3 +300,67 @@ def test_a_save_keeps_the_file_permissions(server, rasendra):
                                       'content': text.replace('natvā', 'natvāX', 1)}, headers=hdr)
     assert st == 200 and r['ok']
     assert os.stat(folder / ed).st_mode & 0o777 == 0o755
+
+
+def test_requests_from_another_website_are_refused(server, rasendra):
+    folder, info, ed, text, hdr = _open_edition(server, rasendra)
+    for site in ('cross-site', 'same-site'):       # a page of another website; another program's page on this computer
+        other = {'Sec-Fetch-Site': site}
+        assert server.get('/api/config', headers=other)[0] == 403
+        assert server.get('/project/' + quote(ed), headers=other)[0] == 403      # the project's files cannot be read
+        st, _ = server.post('/api/save', {'file': ed, 'baseMtime': info['mtimes'][ed], 'content': text}, headers=other)
+        assert st == 403
+    assert (folder / ed).read_text(encoding='utf-8') == text
+    # the editor's own pages, the address bar, and programs that are not browsers are served as before
+    for own in ({'Sec-Fetch-Site': 'same-origin'}, {'Sec-Fetch-Site': 'none'}, {}):
+        assert server.get('/api/config', headers=own)[0] == 200
+        assert server.get('/project/' + quote(ed), headers=own)[0] == 200
+    # a link to the editor on another website still opens the page itself
+    assert server.get('/', headers={'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate'})[0] == 200
+
+
+def test_unsaved_changes_are_kept_outside_the_project(server, rasendra, editor_home):
+    folder, info, ed, text, hdr = _open_edition(server, rasendra)
+    assert server.get('/api/recovery')[1] == {'recovery': None}
+    before = sorted(p.name for p in folder.iterdir())
+    rec = {'file': ed, 'base': info['mtimes'][ed], 'doc': '<TEI ed-k="0"/>', 'content': text.replace('natvā', 'natvāR', 1),
+           'log': ['ch1.1: read “natvāR”']}
+    st, r = server.post('/api/recovery', rec, headers=hdr)
+    assert st == 200 and r['ok'] and r['saved']
+    st, r = server.get('/api/recovery')
+    assert {k: r['recovery'][k] for k in rec} == rec
+    # in the editor's own folder: nothing new in the section, nothing for git to see
+    assert sorted(p.name for p in folder.iterdir()) == before
+    assert list((editor_home / 'cache').rglob('unsaved-changes.recovery'))
+    assert subprocess.run(['git', 'status', '--porcelain'], cwd=rasendra, capture_output=True, text=True).stdout == ''
+    # another section has none of it
+    other = rasendra / 'chapter2'
+    setup_and_open(server, other, edition='l_london_ch2.txt', witnesses=['g_gondal_34_ch2.txt'])
+    assert server.get('/api/recovery')[1] == {'recovery': None}
+    server.post('/api/open', {'folder': str(folder)})
+    assert server.get('/api/recovery')[1]['recovery']['log'] == rec['log']
+    # only the edition has a recovery copy; and it goes when the page says so
+    st, r = server.post('/api/recovery', {**rec, 'file': 'other.xml'}, headers=hdr)
+    assert st == 400
+    st, r = server.post('/api/recovery', {'clear': True}, headers=hdr)
+    assert st == 200 and server.get('/api/recovery')[1] == {'recovery': None}
+    assert server.post('/api/recovery', {'clear': True}, headers=hdr)[0] == 200      # nothing to clear: no error
+
+
+def test_a_version_that_cannot_be_saved_can_be_kept_as_a_copy(server, rasendra):
+    folder, info, ed, text, hdr = _open_edition(server, rasendra)
+    (folder / ed).write_text(text.replace('natvā', 'OTHER-EDITOR', 1), encoding='utf-8')
+    mine = text.replace('natvā', 'natvāMINE', 1)
+    st, r = server.post('/api/save', {'file': ed, 'baseMtime': info['mtimes'][ed], 'content': mine}, headers=hdr)
+    assert st == 409 and r['conflict']
+    st, r = server.post('/api/save-copy', {'file': ed, 'content': mine}, headers=hdr)
+    assert st == 200 and r['ok'], r
+    copy = folder / r['copy']
+    assert copy.parent == folder and copy.name.startswith(Path(ed).stem + '.unsaved-') and copy.suffix == Path(ed).suffix
+    assert copy.read_text(encoding='utf-8') == mine
+    assert 'OTHER-EDITOR' in (folder / ed).read_text(encoding='utf-8')     # the file itself is untouched
+    # a second copy in the same second gets its own name; bad XML and other files are refused
+    st, r2 = server.post('/api/save-copy', {'file': ed, 'content': mine}, headers=hdr)
+    assert st == 200 and r2['copy'] != r['copy']
+    assert server.post('/api/save-copy', {'file': ed, 'content': '<TEI><open></TEI>'}, headers=hdr)[0] == 422
+    assert server.post('/api/save-copy', {'file': '../x.xml', 'content': mine}, headers=hdr)[0] == 400

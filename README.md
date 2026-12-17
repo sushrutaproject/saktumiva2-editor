@@ -26,6 +26,12 @@ opens in your web browser. Close the terminal window, or press Ctrl+C in it, to 
   or run `xattr -d com.apple.quarantine saktumiva-editor` in a terminal. It is built for Apple
   silicon (M1 and later); on an Intel Mac, install it with Python (below).
 * **Windows**: SmartScreen may warn about an unknown publisher: choose *More info → Run anyway*.
+* **Checking a download** (optional): each release has a file `SHA256SUMS.txt`. In the folder with the
+  downloaded zip, `sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux), `shasum -a 256 -c SHA256SUMS.txt
+  --ignore-missing` (macOS) or `Get-FileHash saktumiva-editor-….zip` (Windows, compare by eye) shows whether the
+  file arrived whole. With the [GitHub command-line program](https://cli.github.com),
+  `gh attestation verify saktumiva-editor-….zip --repo sushrutaproject/saktumiva2-editor` also shows that the
+  file was built by this repository's release workflow and by no one else.
 
 **With Python** (3.11 or later; for Intel Macs, or if you prefer), in its own virtual environment:
 
@@ -208,6 +214,16 @@ must stay unique. Merge and Split change several files: they are written all tog
 be written, not at all. New notes that point nowhere
 are reported before saving.
 
+Changes not yet saved are kept safe: while there are any, the editor keeps a recovery copy with its own
+files (not in the project), brought up to date every few seconds. If the browser crashes or the window is
+closed, the editor offers them again when the section is next opened: **Restore them** or **Discard them**.
+If the file was changed on disk meanwhile, a save is refused as before, but your changes stay in the window
+and **Save my version as a copy** writes the edition as you have it beside the file (`….unsaved-<date>.xml`,
+not in git) for you to compare. Text still being typed in a passage is kept only once you choose Done.
+
+The server answers only pages of its own: requests from a page of another website, or addressed to another
+host name, are refused, so a web page you happen to visit cannot read or change your files.
+
 
 ## Not yet possible
 
@@ -281,7 +297,9 @@ By hand: `cd src/saktumiva_editor/app/saktumiva && git fetch && git checkout <co
 2. Commit, then `git tag v0.2.0 && git push --follow-tags`.
 
 `.github/workflows/release.yml` then builds the wheel and the programs for Linux, macOS and Windows, checks that
-each one starts, and publishes them as a GitHub Release, where *Check for updates* finds them.
+each one starts, and publishes them as a GitHub Release, where *Check for updates* finds them, together with
+`SHA256SUMS.txt` and a build attestation. The programs are built with the PyInstaller version named in
+`packaging/requirements-build.txt`.
 
 ## Licence
 

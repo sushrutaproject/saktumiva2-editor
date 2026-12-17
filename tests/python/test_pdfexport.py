@@ -183,3 +183,16 @@ def test_page_numbers():
     for bad in (0, 2.5, 'x'):
         with pytest.raises(ValueError):
             latex(firstPage=bad)
+
+
+def test_xelatex_is_run_without_shell_commands(monkeypatch):
+    """Whatever the computer's TeX settings, the document must not be able to run programs."""
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        raise OSError('stop here')
+    monkeypatch.setattr(pdfexport.subprocess, 'run', run)
+    pdf, reason = pdfexport.typeset('x', '\\documentclass{article}\\begin{document}x\\end{document}', exe='xelatex')
+    assert pdf is None and 'could not be started' in reason
+    assert calls and '-no-shell-escape' in calls[0] and '-shell-escape' not in calls[0]

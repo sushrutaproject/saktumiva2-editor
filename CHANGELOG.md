@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 (17 December 2026)
 
 * **Questions have named buttons**: the five questions that used the browser's OK and Cancel now say what each
   button does. When a text change no longer fits a hand-corrected alignment, Save asks **Replace with a fresh

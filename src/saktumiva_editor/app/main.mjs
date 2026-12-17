@@ -140,6 +140,7 @@ async function load() {
   else openPassage(first);
   updateStatus();
   if (S.badFiles.length) toast(`Some files could not be read: ${S.badFiles.map(b => b.file).join(', ')}. See Settings.`, true, 9000);
+  await offerRecovery();
 }
 
 function noteProblems(doc) {
@@ -374,6 +375,91 @@ function updateStatus() {
   $('#btn-align').disabled = S.mode !== 'read' || isMulti() || !S.results.get(S.current)?.res.alignXML;
   $('#btn-undo').disabled = !S.undo.length || S.mode !== 'read';
   $('#btn-redo').disabled = !S.redo.length || S.mode !== 'read';
+}
+
+// ================================================================ unsaved changes kept safe
+// While there are unsaved changes, the edition as it stands in this window is sent to the local server
+// every few seconds, which keeps it with the editor's own files (not in the project). If the browser
+// crashes or the window is closed, the changes are offered again when the section is next opened.
+// Text being typed in a passage that is still open for editing is not part of it until "Done".
+const RECOVERY_EVERY = 5000;
+let recoveryOn = false, recoveryBusy = false, recoveryStored = false, recoverySent = null;
+const postJSON = (url, body) => apiFetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).then(r => r.json());
+const clearRecovery = () => { recoveryStored = false; return postJSON('/api/recovery', {clear: true}).catch(() => {}); };
+async function keepRecovery() {
+  if (!recoveryOn || recoveryBusy) return;
+  recoveryBusy = true;
+  try {
+    if (!S.log.length) { recoverySent = null; if (recoveryStored) await clearRecovery(); return; }
+    const doc = new XMLSerializer().serializeToString(S.doc);
+    if (doc === recoverySent) return;
+    let content = null;
+    try { content = buildRaw().content; } catch { /* the copy can still be restored into this file */ }
+    const r = await postJSON('/api/recovery', {file: S.editionFile, base: S.mtime, doc, content, log: S.log});
+    if (r.ok) { recoverySent = doc; recoveryStored = true; }
+  } catch { /* the server is not answering: try again next time */ }
+  finally { recoveryBusy = false; }
+}
+setInterval(keepRecovery, RECOVERY_EVERY);
+
+// A question with named buttons. `buttons`: [[answer, label, primary?], …]. Resolves to the answer,
+// or to null when the question is put away with Esc (nothing is decided then).
+function ask(title, body, buttons) {
+  return new Promise(resolve => {
+    const dlg = $('#ask-dialog');
+    $('#ask-body').replaceChildren(h('h3', {}, title), ...body.map(b => typeof b === 'string' ? h('p', {}, b) : b));
+    $('#ask-buttons').replaceChildren(h('span', {class: 'spacer'}), ...buttons.map(([answer, label, primary]) =>
+      h('button', {type: 'button', class: primary ? 'primary' : null, 'data-answer': answer, onclick: () => { dlg.close(); resolve(answer); }}, label)));
+    dlg.oncancel = () => resolve(null);
+    dlg.showModal();
+  });
+}
+const contentOf = stamp => String(stamp || '').split('-').slice(1).join('-');   // the fingerprint in a file's version
+async function saveCopy(content) {
+  let r;
+  try { r = await postJSON('/api/save-copy', {file: S.editionFile, content}); }
+  catch { r = {ok: false, errors: ['the local server did not answer. Is it still running?']}; }
+  if (!r.ok) { toast('No copy was saved: ' + (r.errors || []).join(' '), true, 12000); return false; }
+  toast(`Your version is saved as ${r.copy}, beside ${S.editionFile} (not in git). Compare the two files to bring your changes over.`, false, 20000);
+  return true;
+}
+async function offerRecovery() {
+  let rec = null;
+  try { rec = (await (await apiFetch('/api/recovery', {cache: 'no-store'})).json()).recovery; } catch { /* none */ }
+  recoveryOn = true;
+  if (!rec || rec.file !== S.editionFile || !rec.log?.length) return;
+  if (rec.content === S.raw) { await clearRecovery(); return; }   // they were saved after all
+  const n = rec.log.length, what = `${n} unsaved change${n > 1 ? 's' : ''}`;
+  const list = h('ul', {}, ...rec.log.slice(-8).map(l => h('li', {}, l)));
+  const found = `The editor was last closed with ${what} to ${S.editionFile} (kept at ${rec.saved})${n > 8 ? '. The last of them:' : ':'}`;
+  let doc = null;
+  if (contentOf(rec.base) && contentOf(rec.base) === contentOf(S.mtime)) try { doc = parseXML(rec.doc, S.editionFile); } catch { /* not usable */ }
+  if (doc) {
+    const a = await ask('Unsaved changes found', [found, list, 'Restored changes are still unsaved: look them over, then Save.'],
+      [['discard', 'Discard them'], ['restore', 'Restore them', true]]);
+    if (a === 'restore') return restoreRecovery(doc, rec.log);
+    if (a !== 'discard') return;
+  } else if (rec.content) {
+    const a = await ask('Unsaved changes found', [found, list,
+      `${S.editionFile} has changed on disk since then, so they cannot be put back into it. They can be saved as a separate file beside it, for you to compare.`],
+      [['discard', 'Discard them'], ['copy', 'Save them as a copy', true]]);
+    if (a !== 'discard' && !(a === 'copy' && await saveCopy(rec.content))) return;   // not decided, or not written: ask again next time
+  }
+  await clearRecovery();
+}
+function restoreRecovery(doc, log) {
+  S.undo.push({doc: S.doc.cloneNode(true), current: S.current, selection: [...S.selection], log: []});
+  S.redo = [];
+  S.doc = doc; S.log = [...log];
+  S.collator.setEdition(S.doc);
+  reindex();
+  recoveryStored = true;
+  renderList();
+  const sel = S.selection.filter(id => S.byId.has(id));
+  if (sel.length > 1) showSeveral(sel, S.byId.has(S.current) ? S.current : sel[0]);
+  else openPassage(S.byId.has(S.current) ? S.current : S.blocks[0]);
+  markList(); updateStatus();
+  toast(`${log.length} unsaved change${log.length > 1 ? 's' : ''} restored. Undo takes them all away again.`, false, 8000);
 }
 
 // ================================================================ undo
@@ -2132,6 +2218,16 @@ async function save() {
     resp = await (await apiFetch('/api/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({file: S.editionFile, baseMtime: S.mtime, content: built.content, alignments, message})})).json();
   } catch (e) { toast('Not saved: the local server did not answer. Is it still running?', true, 9000); updateStatus(); return; }
+  if (!resp.ok && resp.conflict) {
+    updateStatus();
+    const n = S.log.length;
+    const a = await ask('Not saved: the file has changed on disk', [
+      `${S.editionFile} is no longer the file this window opened (another editor changed it, or Dropbox brought in a newer version), so your ${n} change${n > 1 ? 's were' : ' was'} not saved.`,
+      'They are still here in this window, and they would be lost by reloading the page. You can save your version of the edition as a separate file beside it, then reload and compare the two.'],
+      [['later', 'Not now'], ['copy', 'Save my version as a copy', true]]);
+    if (a === 'copy' && await saveCopy(built.content)) { await clearRecovery(); recoverySent = new XMLSerializer().serializeToString(S.doc); }
+    return;
+  }
   if (!resp.ok) { toast('Not saved: ' + resp.errors.join(' '), true, 12000); updateStatus(); return; }
   // adopt the saved file as the new baseline
   S.raw = built.content; S.mtime = resp.mtime;
@@ -2149,6 +2245,7 @@ async function save() {
   const extra = Object.keys(alignments).length ? ` and ${Object.keys(alignments).length} alignment file(s)` : '';
   for (const [id, xml] of Object.entries(alignments)) { S.pendingAlign.delete(id); S.alignFile.set(id, xml); }
   toast(`Saved ${S.editionFile}${extra}${commitNote(resp)}.`, commitBad(resp), commitWait(resp, 6000));
+  keepRecovery();     // nothing is unsaved now: the recovery copy goes
   flushAlignments();
 }
 
@@ -2822,5 +2919,5 @@ load().catch(e => {
 });
 
 // expose for testing in the browser console
-window.__editor = {S, save, buildRaw, showSeveral, openPassage, toggleScript, get AL() { return AL; },
+window.__editor = {S, save, buildRaw, keepRecovery, computeDirty, showSeveral, openPassage, toggleScript, get AL() { return AL; },
   get SP() { return SP; }, setSplitOffset};

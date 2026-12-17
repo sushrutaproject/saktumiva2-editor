@@ -451,6 +451,11 @@ always go back (**History** shows the saved versions).
 Before saving, the editor checks that the file has not been changed by another program in the meantime, that the
 result is well-formed XML, and that the `xml:id`s are still unique. If you also use Oxygen or another XML editor,
 save there and reload the editor before going on, or the editor will refuse to overwrite your other changes.
+If that happens, your changes are still in the window, and the editor offers to save your version as a separate
+file beside the edition, so that you can compare the two.
+
+Changes you have not saved yet are not lost if the browser crashes or you close the window by mistake: the next
+time you open the section, the editor lists them and asks whether to restore or discard them.
 
 Save often. Saving does not publish anything.
 

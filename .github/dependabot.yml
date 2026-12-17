@@ -25,3 +25,9 @@ updates:
     directory: /
     schedule:
       interval: monthly
+
+  # PyInstaller, which builds the ready-made programs
+  - package-ecosystem: pip
+    directory: /packaging
+    schedule:
+      interval: monthly

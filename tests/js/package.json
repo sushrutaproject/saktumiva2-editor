@@ -8,6 +8,6 @@
     "update-golden": "UPDATE_GOLDEN=1 node --test --test-concurrency=1"
   },
   "devDependencies": {
-    "jsdom": "^31.0.1"
+    "jsdom": "^31.3.0"
   }
 }

@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+* **Questions have named buttons**: the five questions that used the browser's OK and Cancel now say what each
+  button does. When a text change no longer fits a hand-corrected alignment, Save asks **Replace with a fresh
+  collation**, **Keep my corrected alignment** or **Do not save yet** (before: OK meant replace and Cancel meant
+  keep, and there was no way to back out of the save). Likewise for removing words from the text (“omit”),
+  deleting a note, correcting a witness whose alignment was corrected by hand, and saving notes that point
+  nowhere. The cautious answer comes first, so Enter never removes or replaces anything; Esc puts the question
+  away with nothing decided.
+* **Saving**: a passage saved while the editor was still collating it could be left with its old alignment file
+  (for a hand-corrected alignment: the corrected file stayed although you had chosen a fresh collation). The
+  collation finished while the save was on its way and took the passage off the list of alignment files still
+  to write. The file is now always written once the collation is ready.
+* **Unsaved changes show in the browser tab**: the tab's title begins with ● while there are unsaved changes, so
+  it shows when the tab is behind others.
+
 ## 0.10.0 (17 December 2026)
 
 * **Unsaved changes are kept safe**: while there are unsaved changes, the editor keeps a recovery copy of them

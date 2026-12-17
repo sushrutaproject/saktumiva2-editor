@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (17 December 2026)
 
 * **Unsaved changes are kept safe**: while there are unsaved changes, the editor keeps a recovery copy of them
   with its own files (not in the project, so nothing for git or Dropbox), brought up to date every few

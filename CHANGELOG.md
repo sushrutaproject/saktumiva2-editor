@@ -13,6 +13,10 @@
   (for a hand-corrected alignment: the corrected file stayed although you had chosen a fresh collation). The
   collation finished while the save was on its way and took the passage off the list of alignment files still
   to write. The file is now always written once the collation is ready.
+* **Inside the program** (nothing changes in use): the editing screen's main program file, `main.mjs`, has given
+  up its most self-contained parts to files of their own: `publish.mjs` (Publish), `settings.mjs` (Settings and
+  History), `dataexport.mjs` (Stemma, NEXUS, PDF) and `help.mjs`, with the shared state and helpers in
+  `core.mjs`. The code moved is unchanged. `main.mjs` is down from 2,900 lines to 2,270.
 * **Unsaved changes show in the browser tab**: the tab's title begins with ● while there are unsaved changes, so
   it shows when the tab is behind others.
 

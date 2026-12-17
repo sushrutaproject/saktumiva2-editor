@@ -250,7 +250,9 @@ saktumiva-editor
 
 * `src/saktumiva_editor/server.py`: the local server (Python standard library only); `cli.py`, `project.py`
   (sections, configuration, recent projects), `updates.py` (GitHub Releases).
-* `src/saktumiva_editor/app/`: the editing screen (`index.html`, `main.mjs` …) and the project chooser (`chooser.*`).
+* `src/saktumiva_editor/app/`: the editing screen (`index.html`; `main.mjs`, which loads its parts `publish.mjs`,
+  `settings.mjs`, `dataexport.mjs` and `help.mjs`; `core.mjs`, the state and helpers they share) and the project
+  chooser (`chooser.*`).
   `multi.mjs` chooses several passages from clicks in the list. `restructure.mjs` merges and splits passages in one file's text. `nexus.mjs` makes the NEXUS matrix from alignment files; `pdfexport.mjs` moves the apparatus of a chapter into its text for the PDF export, which `pdfexport.py` turns into LaTeX for `pdf/saktumiva-edition.sty` and typesets; `stemma.mjs` reads and draws the stemmata; it needs no other file and returns plain SVG, so it can be used on a web page as well.
 * `src/saktumiva_editor/app/saktumiva/`: **Saktumiva, as a git submodule** pinned to one commit of
   [chchch/saktumiva](https://github.com/chchch/saktumiva). Only its `lib/` and the OpenSeadragon image viewer are

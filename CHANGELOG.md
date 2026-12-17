@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+* **Releases no longer wait for macOS**: GitHub is often short of macOS machines, which held releases up for
+  hours. A release is now published as soon as the Linux and Windows programs are ready, and the macOS program
+  is added to it (with its checksum and attestation) when it has been built. Until then, *Check for updates* on
+  a Mac says that the macOS program may follow. The tests on pull requests use one macOS machine, not two.
+
 ## 0.11.0 (17 December 2026)
 
 * **Questions have named buttons**: the five questions that used the browser's OK and Cancel now say what each

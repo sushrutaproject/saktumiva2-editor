@@ -33,6 +33,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ["3.11", "3.14"]
+        # GitHub is often short of macOS machines, and every macOS job can wait a long time for one:
+        # macOS is tested on the newest Python only.
+        exclude:
+          - { os: macos-latest, python: "3.11" }
     steps:
       - uses: actions/checkout@v7
         with:

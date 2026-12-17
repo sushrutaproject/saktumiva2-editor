@@ -56,7 +56,8 @@ def how_to_update(kind: str, release: dict) -> dict:
         if mine:
             return {'text': f'Download {mine["name"]}, unpack it and replace this program with the new one.',
                     'url': mine['browser_download_url']}
-        return {'text': f'There is no ready-made program for {platform_tag()} in this release. '
+        later = ' yet (the macOS program is sometimes added some hours after the others)' if platform_tag().startswith('macos') else ''
+        return {'text': f'There is no ready-made program for {platform_tag()} in this release{later}. '
                         'Install it with Python instead (see the release page).', 'url': release.get('html_url')}
     if kind == 'source':
         return {'text': 'This copy runs from a git checkout. Update it with:',

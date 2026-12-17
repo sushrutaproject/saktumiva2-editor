@@ -300,7 +300,11 @@ By hand: `cd src/saktumiva_editor/app/saktumiva && git fetch && git checkout <co
 
 `.github/workflows/release.yml` then builds the wheel and the programs for Linux, macOS and Windows, checks that
 each one starts, and publishes them as a GitHub Release, where *Check for updates* finds them, together with
-`SHA256SUMS.txt` and a build attestation. The programs are built with the PyInstaller version named in
+`SHA256SUMS.txt` and a build attestation. The release is published as soon as the Linux and Windows programs
+are ready. GitHub is often short of macOS machines, so the macOS program is built apart and added to the
+release when it is ready. If its build was cancelled for want of a machine (the run then shows as failed
+although the release is out), open the run under *Actions* and choose *Re-run failed jobs* later: only the
+macOS build and the step that adds it run again. The programs are built with the PyInstaller version named in
 `packaging/requirements-build.txt`.
 
 ## Licence

@@ -3,6 +3,8 @@ name: Release
 # Push a tag such as v0.2.0 (matching __version__ in src/saktumiva_editor/__init__.py).
 # This builds the wheel and the ready-made programs and publishes them as a GitHub Release,
 # which is what "Help → Check for updates" looks at.
+# The release is published as soon as the wheel and the Linux and Windows programs are ready; the macOS
+# program is added to it when GitHub has had a macOS machine to build it on.
 # With the files go SHA256SUMS.txt (their checksums) and a GitHub build attestation, so that anyone
 # can check that a download is the file built here from this repository (README, "Checking a download").
 on:
@@ -14,7 +16,7 @@ on:
         description: "Existing tag to (re)build, e.g. v0.1.0"
         required: true
 
-# The build jobs can only read the repository; only the last job, which publishes, may write.
+# The build jobs can only read the repository; only the two jobs that publish may write.
 permissions:
   contents: read
 
@@ -45,49 +47,28 @@ jobs:
           path: dist/*
 
   executables:
-    name: Program for ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - { os: ubuntu-22.04, name: linux-x86_64 }
-          - { os: macos-latest, name: macos-arm64 }
           - { os: windows-latest, name: windows-x86_64 }
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.TAG }}
-          submodules: true
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - run: python -m pip install . certifi -r packaging/requirements-build.txt
-      - name: Build
-        run: pyinstaller --onefile --name saktumiva-editor --collect-data saktumiva_editor --console packaging/entry.py
-      - name: The program starts
-        shell: bash
-        run: |
-          ./dist/saktumiva-editor --version
-          ./dist/saktumiva-editor --no-browser --port 8899 &
-          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8899/api/state && break; sleep 1; done
-          curl -sf http://127.0.0.1:8899/saktumiva/lib/apparatus.mjs | grep -q "opts.equivalent(id, newstr, lemma"
-          kill %1 || true
-      - name: Package (Linux, macOS)
-        if: runner.os != 'Windows'
-        run: |
-          v=${TAG#v}
-          cd dist && zip -9 "saktumiva-editor-$v-${{ matrix.name }}.zip" saktumiva-editor
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $v = $env:TAG.TrimStart('v')
-          Compress-Archive -Path dist/saktumiva-editor.exe -DestinationPath "dist/saktumiva-editor-$v-${{ matrix.name }}.zip"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: program-${{ matrix.name }}
-          path: dist/*.zip
+    uses: ./.github/workflows/build-program.yml
+    with:
+      os: ${{ matrix.os }}
+      name: ${{ matrix.name }}
+      tag: ${{ inputs.tag || github.ref_name }}
+
+  # GitHub often has no macOS machine free, sometimes for hours. The macOS program is therefore built
+  # apart from the others and does not hold the release up: see "macos-release" at the end.
+  macos:
+    name: macos-arm64
+    uses: ./.github/workflows/build-program.yml
+    with:
+      os: macos-latest
+      name: macos-arm64
+      tag: ${{ inputs.tag || github.ref_name }}
 
   release:
     needs: [wheel, executables]
@@ -101,10 +82,19 @@ jobs:
         with:
           ref: ${{ env.TAG }}
       # not "assets/": the repository has its own assets/ folder (the website's CSS)
+      # the wheel and the programs for Linux and Windows (the macOS program may not be built yet)
       - uses: actions/download-artifact@v8
         with:
+          name: python-package
           path: release-files
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: program-linux-x86_64
+          path: release-files
+      - uses: actions/download-artifact@v8
+        with:
+          name: program-windows-x86_64
+          path: release-files
       - name: Checksums
         run: |
           cd release-files
@@ -125,3 +115,39 @@ jobs:
           else
             gh release create "$TAG" release-files/* --title "Saktumiva editor ${TAG#v}" --notes "${notes:-See CHANGELOG.md}"
           fi
+
+  # The macOS program joins the release when it is built: at once if GitHub has a macOS machine free,
+  # otherwise later. If the macOS build was cancelled for want of a machine, open this run on the Actions
+  # page and choose "Re-run failed jobs": only the macOS build and this job run again.
+  macos-release:
+    name: Add the macOS program to the release
+    needs: [release, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: program-macos-arm64
+          path: macos-files
+      - name: Build attestation
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: macos-files/*
+      - name: Add it to the release, and its checksum to SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download "$TAG" --pattern SHA256SUMS.txt
+          cd macos-files
+          for f in *; do
+            grep -v -F "  $f" ../SHA256SUMS.txt > ../sums.new || true
+            sha256sum -- "$f" >> ../sums.new
+            mv ../sums.new ../SHA256SUMS.txt
+          done
+          cd ..
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" macos-files/* SHA256SUMS.txt --clobber

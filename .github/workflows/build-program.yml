@@ -1,0 +1,64 @@
+name: Build a ready-made program
+
+# One ready-made program (PyInstaller) for one kind of computer, checked to start, zipped, and kept as a
+# workflow artifact "program-<name>". Called by release.yml, once for each kind of computer.
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: "The runner to build on, e.g. ubuntu-22.04"
+        required: true
+        type: string
+      name:
+        description: "The name of the platform in the file name, e.g. linux-x86_64"
+        required: true
+        type: string
+      tag:
+        description: "The tag to build, e.g. v0.2.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  build:
+    name: Program for ${{ inputs.name }}
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          submodules: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install . certifi -r packaging/requirements-build.txt
+      - name: Build
+        run: pyinstaller --onefile --name saktumiva-editor --collect-data saktumiva_editor --console packaging/entry.py
+      - name: The program starts
+        shell: bash
+        run: |
+          ./dist/saktumiva-editor --version
+          ./dist/saktumiva-editor --no-browser --port 8899 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8899/api/state && break; sleep 1; done
+          curl -sf http://127.0.0.1:8899/saktumiva/lib/apparatus.mjs | grep -q "opts.equivalent(id, newstr, lemma"
+          kill %1 || true
+      - name: Package (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: |
+          v=${TAG#v}
+          cd dist && zip -9 "saktumiva-editor-$v-${{ inputs.name }}.zip" saktumiva-editor
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $v = $env:TAG.TrimStart('v')
+          Compress-Archive -Path dist/saktumiva-editor.exe -DestinationPath "dist/saktumiva-editor-$v-${{ inputs.name }}.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: program-${{ inputs.name }}
+          path: dist/*.zip

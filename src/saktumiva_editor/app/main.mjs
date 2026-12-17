@@ -88,7 +88,7 @@ async function load() {
   try { S.prefs = (await (await apiFetch('/api/prefs', {cache: 'no-store'})).json()).prefs || {}; } catch { S.prefs = {}; }
   applyLayoutPrefs();
   $('#section').textContent = `— ${info.project && info.project !== info.section ? info.project + ' / ' : ''}${info.section} · ${S.editionFile}`;
-  document.title = `${info.section} · Saktumiva editor`;
+  S.section = info.section;
   S.mtime = info.mtimes[S.editionFile];
   S.mtimes = info.mtimes;
   S.raw = await fetchText(S.editionFile);
@@ -366,6 +366,9 @@ function computeDirty() {
 function updateStatus() {
   const n = S.log.length;
   const st = $('#status');
+  // a dot before the title shows unsaved changes even when the tab is behind others
+  const title = `${n ? '● ' : ''}${S.section} · Saktumiva editor`;
+  if (S.section && document.title !== title) document.title = title;
   if (n) { st.textContent = `${n} unsaved change${n > 1 ? 's' : ''}`; st.className = 'status dirty'; }
   else if (S.gitProblem) { st.textContent = 'Saved, but not committed to git'; st.className = 'status dirty'; }
   else { st.textContent = S.gitOn ? 'All saved' : 'All saved (no git)'; st.className = 'status saved'; }
@@ -1030,13 +1033,14 @@ function readingFragment(rdg) {
 }
 
 const KEEP_IN_LEMMA = new Set(['anchor', 'caesura', 'pb', 'lb', 'cb', 'metamark']);
-function acceptReading(pid, appIndex, rdg, wits) {
+async function acceptReading(pid, appIndex, rdg, wits) {
   const entry = S.appRanges.find(a => a.pid === pid && a.i === appIndex);
   if (!entry || !entry.range) { toast('Could not locate this lemma in the text.', true); return; }
   const range = entry.range;
   const oldText = range.toString().replace(/\s+/g, ' ').trim();
   const newText = readingText(rdg);
-  if (!newText && !confirm(`Remove “${oldText}” from the text (following ${wits})?`)) return;
+  if (!newText && await ask('Remove these words from the text?', [`“${oldText}” would be taken out of the text, following ${wits}.`],
+    [['keep', 'Keep the words'], ['remove', 'Remove them', true]]) !== 'remove') return;
   snapshot(`${pid}: ${newText ? `read “${newText}” (${wits}) for “${oldText}”` : `omitted “${oldText}” (${wits})`}`);
   const kept = [...range.cloneContents().querySelectorAll('*')].filter(e => KEEP_IN_LEMMA.has(e.localName))
     .map(e => xmlid(e) ? S.byId.get(xmlid(e)) || e : e);
@@ -1293,9 +1297,10 @@ $('#note-form').addEventListener('submit', e => {
   if (!ctx.existing) toast('Note added. Undo with Ctrl+Z.');
 });
 
-$('#btn-note-delete').addEventListener('click', () => {
+$('#btn-note-delete').addEventListener('click', async () => {
   const ex = noteCtx?.existing; if (!ex) return;
-  if (!confirm('Delete this note' + (ex.target ? ' and its anchor in the text' : '') + '?')) return;
+  if (await ask('Delete this note?', [ex.target ? 'The note and its anchor in the text would be deleted.' : 'The note would be deleted.'],
+    [['keep', 'Keep the note'], ['delete', 'Delete the note', true]]) !== 'delete') return;
   const pid = noteCtx.pid || S.current;
   $('#note-dialog').close(); noteCtx = null;
   snapshot(`${pid}: deleted note ${ex.target || ''}`);
@@ -1701,7 +1706,9 @@ async function saveWitness(w, el, txt) {
   const corr = (el.getAttribute('corresp') || '').split(/\s+/)[0];
   const sp = span || (corr ? w.span.corresps.get(corr) : null);
   if (!sp) { toast(`Cannot find this passage in ${w.file}.`, true); return; }
-  if (fileIsCorrected(id) && !confirm(`The alignment of ${id} was corrected by hand. After changing ${w.siglum}'s transcription it will be replaced by a fresh collation (the corrected one stays in git history). Go on?`)) return;
+  if (fileIsCorrected(id) && await ask('Replace the corrected alignment?', [
+    `The alignment of ${id} was corrected by hand. After changing ${w.siglum}'s transcription it will be replaced by a fresh collation (the corrected one stays in git history).`],
+    [['back', 'Go back to editing'], ['replace', 'Save and replace the alignment', true]]) !== 'replace') return;
   const content = w.raw.slice(0, sp[0]) + patchElement(w.raw.slice(sp[0], sp[1]), before, serializeEl(imported)) + w.raw.slice(sp[1]);
   let check;
   try { check = parseXML(content, w.file); } catch (e) { toast('Not saved: ' + e.message, true, 8000); return; }
@@ -2196,20 +2203,30 @@ async function save() {
   let check;
   try { check = parseXML(built.content, S.editionFile); } catch (e) { toast('Not saved: ' + e.message, true, 8000); return; }
   const changedIds = S.blocks.filter(id => S.origById.get(id) && serializeEl(S.byId.get(id)) !== serializeEl(S.origById.get(id)));
-  // alignment files that are ready go with this save; the others follow when collated
-  const alignments = {};
+  // alignment files that are ready go with this save; the others follow when collated. Those are only
+  // put on the waiting list once the save is done: a collation that finishes while the save is on its way
+  // looks at that list, finds the passage still unsaved, and would strike it off for good.
+  const alignments = {}, alignLater = [];
   // a hand-corrected alignment that no longer fits the changed text is only replaced with permission
   const corrected = changedIds.filter(id => fileIsCorrected(id) && !(S.results.get(id)?.res.source === 'file' && S.results.get(id)?.hash === serializeEl(S.byId.get(id))));
   let keepOld = new Set();
-  if (corrected.length && !confirm(`You have corrected the alignment of ${corrected.join(', ')} by hand, and your text changes mean it no longer fits.\n\nOK: replace it with a fresh collation (the corrected one stays in git history).\nCancel: keep the corrected file as it is (it will be flagged until you redo it).`)) keepOld = new Set(corrected);
+  if (corrected.length) {
+    const a = await ask('A corrected alignment no longer fits', [
+      `You have corrected the alignment of ${corrected.join(', ')} by hand, and your text changes mean it no longer fits.`,
+      'A fresh collation replaces it (the corrected one stays in git history). If you keep your corrected alignment, it is flagged until you redo it.'],
+      [['cancel', 'Do not save yet'], ['keep', 'Keep my corrected alignment'], ['replace', 'Replace with a fresh collation', true]]);
+    if (a === 'keep') keepOld = new Set(corrected);
+    else if (a !== 'replace') { updateStatus(); return; }
+  }
   if (S.cfg.writeAlignments !== false) for (const id of changedIds) {
     if (keepOld.has(id)) continue;
     const r = S.results.get(id);
     if (r && r.hash === serializeEl(S.byId.get(id)) && r.res.alignXML) alignments[id] = r.res.alignXML;
-    else S.pendingAlign.add(id);
+    else alignLater.push(id);
   }
   const newProblems = noteProblems(check).filter(p => !S.baseProblems.has(p));
-  if (newProblems.length && !confirm(`This save would leave notes that point nowhere:\n${newProblems.join('\n')}\n\nSave anyway?`)) { updateStatus(); return; }
+  if (newProblems.length && await ask('Notes that point nowhere', ['This save would leave notes that point nowhere:', h('ul', {}, ...newProblems.map(p => h('li', {}, p)))],
+    [['cancel', 'Do not save yet'], ['save', 'Save anyway', true]]) !== 'save') { updateStatus(); return; }
   const lines = [...new Set(S.log)];
   const message = (lines.length === 1 ? lines[0] : `${lines.length} edits in ${S.editionFile}`) + (lines.length > 1 ? '\n\n' + lines.map(l => '- ' + l).join('\n') : '');
   $('#btn-save').disabled = true; $('#status').textContent = 'Saving…';
@@ -2246,6 +2263,7 @@ async function save() {
   for (const [id, xml] of Object.entries(alignments)) { S.pendingAlign.delete(id); S.alignFile.set(id, xml); }
   toast(`Saved ${S.editionFile}${extra}${commitNote(resp)}.`, commitBad(resp), commitWait(resp, 6000));
   keepRecovery();     // nothing is unsaved now: the recovery copy goes
+  for (const id of alignLater) S.pendingAlign.add(id);
   flushAlignments();
 }
 
@@ -2392,7 +2410,7 @@ const DIST = {ngrams: 'n-grams', ncd: 'compression distance (NCD)'};
 const TOK = {grapheme: 'Eḻuttu (without conjuncts)', aksara: 'Akṣara (conjuncts and vowels together)', character: 'Consonants and vowels separate', whitespace: 'Whitespace-delimited (words)'};
 function filesTable() {
   const rows = [
-    ['Section folder', document.title.split(' · ')[0]],
+    ['Section folder', S.section],
     ['Edition (saved to)', S.editionFile],
     ['Witnesses', S.witnesses.map(w => `${w.siglum}: ${w.file}`).join('\n')],
     ['Not loaded', S.badFiles.length ? S.badFiles.map(b => `${b.file}: ${b.error}`).join('\n') : 'none'],
@@ -2893,6 +2911,7 @@ $('#restructure-dialog').addEventListener('close', () => { SP = null; rsGo = nul
 $('#passage').addEventListener('dblclick', e => { if (S.mode === 'read' && !e.target.closest('.chip')) { window.getSelection().removeAllRanges(); startEdit(); } });
 
 document.addEventListener('keydown', e => {
+  if ($('#ask-dialog').open) return;      // a question is waiting for its answer (Esc puts it away)
   const inField = e.target.closest('input, textarea, [contenteditable="true"], dialog');
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (S.mode === 'edit') finishEdit(true); else if (S.mode === 'source') applySource(); else save(); return; }
   if (e.key === 'Escape' && S.mode === 'edit') { finishEdit(false); return; }

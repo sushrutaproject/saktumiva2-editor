@@ -1,41 +1,25 @@
 import { TEI_NS, KEY_ATTR, parseXML, xmlid, serializeEl, scanRaw, rangeFromCoords,
-         collapseWithMap, mergeText, describeChange, patchElement, elementSpanAfter } from './teiutil.mjs';
-import { Collator, readSettings, settingsFromConfig, settingsToConfig, filterCatalogue, conflictMessages, scriptRule, alignmentHasWitness } from './collate.mjs';
+         collapseWithMap, mergeText, describeChange, patchElement } from './teiutil.mjs';
+import { Collator, readSettings, settingsFromConfig, scriptRule, alignmentHasWitness } from './collate.mjs';
 import { AlignMatrix } from './aligner.mjs';
-import saktumivaIgnoreTags from './saktumiva/lib/tagfilters.mjs';
 import { setupMenu, checkForUpdates, showAbout } from './common.mjs';
-import { findStemmata, layoutTree, renderSVG, sigla as stemmaSigla } from './stemma.mjs';
-import { buildNexus } from './nexus.mjs';
-import { inlineApparatus, chapterTitle, chapterXML } from './pdfexport.mjs';
+import { $, h, S, teiEls, nfc, store, toast, apiFetch, fetchText, postJSON, ask } from './core.mjs';
+import { findStemmata } from './stemma.mjs';
 import { clickSelect, sortByDoc, selectionLabel, encodeSession, decodeSession } from './multi.mjs';
 import { deva, devaPieces } from './deva.mjs';
 import { mergeInFile, splitInFile, findPassage, textNodesOf, snapOffset, offsetPlace, offsetToCount,
          alignedParts, locateParts, validId } from './restructure.mjs';
 
+// The editing screen is made of this file and of smaller ones that it loads here. Each of those holds one
+// part of the screen (a dialog and its buttons) and wires its own buttons. They take the shared state and
+// helpers from core.mjs, and from this file the few functions marked `export` below. Because this file and
+// they import each other, they may use those functions only when something is clicked, not while loading.
+import './publish.mjs';
+import './settings.mjs';
+import './dataexport.mjs';
+import './help.mjs';
+
 // ================================================================ helpers
-const $ = (s, r = document) => r.querySelector(s);
-const h = (tag, attrs = {}, ...kids) => {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === null || v === undefined || v === false) continue;
-    if (k === 'class') el.className = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) el.append(k);
-  return el;
-};
-const teiEls = (root, name) => [...root.getElementsByTagNameNS(TEI_NS, name)];
-const nfc = s => s.normalize('NFC');
-const store = {
-  get: k => { try { return localStorage.getItem('sktedit:' + k); } catch { return null; } },
-  set: (k, v) => { try { localStorage.setItem('sktedit:' + k, v); } catch { /* ignore */ } }
-};
-let toastTimer;
-const toast = (msg, bad = false, ms = 3500) => {
-  const t = $('#toast'); t.textContent = msg; t.className = bad ? 'bad' : ''; t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms);
-};
 // Passage ids without the part every passage shares (e.g. "SS." or "ch1."), for the passage list
 let idPrefix = '';
 const commonPrefix = ids => {
@@ -48,36 +32,7 @@ const commonPrefix = ids => {
 const shortId = id => idPrefix && id.startsWith(idPrefix) ? id.slice(idPrefix.length) : id;
 
 // ================================================================ state
-const S = {
-  cfg: null, editionFile: null, raw: '', mtime: null, gitOn: false,
-  gitProblem: null,      // why git refused the last commit (null: the last save is in git)
-  origDoc: null, doc: null, span: null, byId: new Map(), origById: new Map(), blocks: [], chapter: new Map(),
-  witnesses: [], badFiles: [], collator: null, settingsSource: '',
-  current: null, mode: 'read',
-  selection: [], anchor: null, several: false,   // several passages shown at once (selection.length > 1)
-  undo: [], redo: [], log: [],
-  results: new Map(),    // passage id -> {hash, res}
-  alignFile: new Map(), forceFresh: new Set(), inflight: new Map(), pendingAlign: new Set(),
-  appRanges: [],         // for current passage: [{app, range(TEI)}]
-  t2h: new Map(), h2t: new Map(),
-  noteTypes: new Set(), keysOk: true
-};
-
 // ================================================================ loading
-// Every request names the section this window is editing, so that a window left open after
-// switching to another section (in another window) cannot write into the wrong files.
-const apiFetch = (url, opts = {}) => fetch(url, {...opts,
-  headers: {...(opts.headers || {}), 'X-Saktumiva-Folder': encodeURIComponent(S.folder || '')}}).then(r => {
-  if (r.status === 409 && r.headers.get('Content-Type')?.startsWith('application/json')) r.clone().json().then(j => {
-    if (j.stale) { toast(j.errors[0], true, 15000); $('#status').textContent = 'Switched elsewhere — reload'; }
-  }).catch(() => {});
-  return r;
-});
-const fetchText = async path => {
-  const r = await apiFetch('/project/' + path.split('/').map(encodeURIComponent).join('/'), {cache: 'no-store'});
-  if (!r.ok) throw new Error(`could not read ${path} (${r.status})`);
-  return r.text();
-};
 
 async function load() {
   const resp = await apiFetch('/api/config', {cache: 'no-store'});
@@ -252,7 +207,7 @@ function markList() {
 // ================================================================ several passages at once
 // A plain click shows one passage; Shift-click a range, Ctrl/Cmd-click (or the tick box, with "Show several" on)
 // adds or removes one. Editing works on one passage at a time: click a passage's heading to open it alone.
-const isMulti = () => S.selection.length > 1;
+export const isMulti = () => S.selection.length > 1;
 const sessionKey = () => 'sktedit:' + S.editionFile + ':several';
 function sessionGet() { try { return sessionStorage.getItem(sessionKey()); } catch { return null; } }
 function rememberSelection() {
@@ -330,7 +285,7 @@ const needOne = () => { toast('This works on one passage at a time: click a pass
 // What became of a save's git commit, for the message after the save. A commit that git refused is
 // said plainly and stays in the status line until a later commit succeeds, since that save is then
 // not in the history (and cannot be reverted there).
-function commitNote(resp) {
+export function commitNote(resp) {
   if (resp.commit) S.gitProblem = null;
   else if (resp.commitError) S.gitProblem = resp.commitError;
   updateStatus();
@@ -363,7 +318,7 @@ function computeDirty() {
   return set;
 }
 
-function updateStatus() {
+export function updateStatus() {
   const n = S.log.length;
   const st = $('#status');
   // a dot before the title shows unsaved changes even when the tab is behind others
@@ -387,7 +342,6 @@ function updateStatus() {
 // Text being typed in a passage that is still open for editing is not part of it until "Done".
 const RECOVERY_EVERY = 5000;
 let recoveryOn = false, recoveryBusy = false, recoveryStored = false, recoverySent = null;
-const postJSON = (url, body) => apiFetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}).then(r => r.json());
 const clearRecovery = () => { recoveryStored = false; return postJSON('/api/recovery', {clear: true}).catch(() => {}); };
 async function keepRecovery() {
   if (!recoveryOn || recoveryBusy) return;
@@ -405,18 +359,6 @@ async function keepRecovery() {
 }
 setInterval(keepRecovery, RECOVERY_EVERY);
 
-// A question with named buttons. `buttons`: [[answer, label, primary?], …]. Resolves to the answer,
-// or to null when the question is put away with Esc (nothing is decided then).
-function ask(title, body, buttons) {
-  return new Promise(resolve => {
-    const dlg = $('#ask-dialog');
-    $('#ask-body').replaceChildren(h('h3', {}, title), ...body.map(b => typeof b === 'string' ? h('p', {}, b) : b));
-    $('#ask-buttons').replaceChildren(h('span', {class: 'spacer'}), ...buttons.map(([answer, label, primary]) =>
-      h('button', {type: 'button', class: primary ? 'primary' : null, 'data-answer': answer, onclick: () => { dlg.close(); resolve(answer); }}, label)));
-    dlg.oncancel = () => resolve(null);
-    dlg.showModal();
-  });
-}
 const contentOf = stamp => String(stamp || '').split('-').slice(1).join('-');   // the fingerprint in a file's version
 async function saveCopy(content) {
   let r;
@@ -646,7 +588,7 @@ async function cacheKey(ser, id) {
 }
 // fresh: collate again even where a current alignment file or cached result exists (hand-corrected
 // alignments are still used); for Publish's "Collate all passages afresh"
-async function getResult(id, {priority = 'high', onProgress, fresh = false} = {}) {
+export async function getResult(id, {priority = 'high', onProgress, fresh = false} = {}) {
   const el = S.byId.get(id); if (!el) return null;
   const ser = serializeEl(el);
   const mem = S.results.get(id);
@@ -709,7 +651,7 @@ async function computeResult(id, ser, key, {priority, onProgress, fresh = false}
   return res;
 }
 // the passage's alignment file as it is on disk (null if there is none); fetched once per session
-async function alignFileText(id) {
+export async function alignFileText(id) {
   if (S.alignFile.has(id)) return S.alignFile.get(id);
   let x = null;
   try { x = await fetchText(`${S.cfg.alignmentsDir}/${id}.xml`); } catch { x = null; }
@@ -1363,7 +1305,7 @@ function witHTML(node, into) {
 }
 // ---------------------------------------------------------------- layout: side panels and text size
 const TEXT_SIZE = {min: 14, max: 40, step: 2, normal: 21};
-function savePrefs(changes) {
+export function savePrefs(changes) {
   S.prefs = {...(S.prefs || {}), ...changes};
   apiFetch('/api/prefs', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(changes)}).catch(() => {});
 }
@@ -2266,622 +2208,6 @@ async function save() {
   for (const id of alignLater) S.pendingAlign.add(id);
   flushAlignments();
 }
-
-// ================================================================ publishing
-// The edition file plus a Saktumiva apparatus (<standOff type="apparatus">) for every passage,
-// written to a separate file so that the working file holds only what you wrote.
-let pub = null;
-function openPublish() {
-  if (S.mode !== 'read') { toast('Finish or cancel the current edit first.', true); return; }
-  if (S.log.length) { toast('Save your changes first; publishing uses the saved edition.', true, 6000); return; }
-  pub = null;
-  $('#pub-intro').textContent = `This writes ${S.publishTo}: your edition (${S.editionFile}) with its notes, followed by Saktumiva's apparatus for each of its ${S.blocks.length} passages. ` +
-    `Corrected alignments are used as they are; other passages are collated if needed (the first time this can take a while for long prose passages). ` +
-    `Alignment files in ${S.cfg.alignmentsDir || 'alignments'}/ are brought up to date. Your edition file itself is not changed.`;
-  $('#pub-fresh').checked = false; $('#pub-fresh').disabled = false;
-  $('#pub-progress').value = 0; $('#pub-status').textContent = ''; $('#pub-result').replaceChildren();
-  $('#btn-pub-start').hidden = false; $('#btn-pub-close').hidden = true; $('#btn-pub-cancel').hidden = false; $('#btn-pub-cancel').textContent = 'Cancel';
-  $('#publish-dialog').showModal();
-}
-
-async function runPublish() {
-  pub = {cancel: false};
-  S.mode = 'publish'; updateStatus();
-  $('#btn-pub-start').hidden = true;
-  const fresh = $('#pub-fresh').checked; $('#pub-fresh').disabled = true;
-  let kept = 0, recollated = 0;
-  const only = new URLSearchParams(location.search).get('publishOnly'); // for testing a part
-  const ids = S.blocks.filter(id => !only || id.startsWith(only));
-  const doc = S.origDoc.cloneNode(true);
-  for (const so of [...teiEls(doc, 'standOff')].filter(s => s.getAttribute('type') === 'apparatus')) so.remove();
-  const alignments = {}, skipped = [], warned = [];
-  const t0 = performance.now();
-  let done = 0;
-  for (const id of ids) {
-    if (pub.cancel) break;
-    const left = done ? Math.round((performance.now() - t0) / done * (ids.length - done) / 60000) : null;
-    $('#pub-status').textContent = `${id} — ${done + 1} of ${ids.length}${left !== null && left > 0 ? ` (about ${left} min left)` : ''}`;
-    $('#pub-progress').value = done / ids.length;
-    let res = null;
-    try { res = await getResult(id, {priority: 'high', fresh}); } catch (e) { skipped.push([id, e.message]); done++; continue; }
-    if (!res || res.none || !res.alignXML) { skipped.push([id, res?.reason || 'no alignment']); done++; continue; }
-    if (fresh) { if (res.source === 'collated') recollated++; else if (res.corrected) kept++; }
-    try {
-      const w = S.collator.publishInto(doc, id, res.alignXML, `${S.cfg.alignmentsDir || 'alignments'}/${id}.xml`);
-      if (w.length) warned.push([id, w.join('; ')]);
-      if (S.cfg.writeAlignments !== false && !sameAlignment(await alignFileText(id), res.alignXML)) alignments[id] = res.alignXML;
-    } catch (e) { skipped.push([id, e.message]); }
-    done++;
-  }
-  if (pub.cancel) { S.mode = 'read'; updateStatus(); $('#publish-dialog').close(); toast('Publishing cancelled; nothing was written.'); return; }
-  $('#pub-progress').value = 1;
-  $('#pub-status').textContent = 'Writing…';
-  let out;
-  try { out = splicePublished(doc); } catch (e) { S.mode = 'read'; updateStatus(); $('#pub-status').textContent = 'Not written: ' + e.message; $('#btn-pub-cancel').hidden = true; $('#btn-pub-close').hidden = false; return; }
-  const n = ids.length - skipped.length;
-  const resp = await (await apiFetch('/api/publish', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({content: out, alignments, message: `Published ${S.publishTo}: apparatus for ${n} passages` + (only ? ` (only ${only}…)` : '') +
-      (fresh ? ` (all collated afresh: ${recollated}; ${kept} corrected by hand kept)` : '')})}))
-    .json().catch(e => ({ok: false, errors: [e.message]}));
-  S.mode = 'read'; updateStatus();
-  $('#btn-pub-cancel').hidden = true; $('#btn-pub-close').hidden = false;
-  if (!resp.ok) { $('#pub-status').textContent = 'Not written: ' + (resp.errors || []).join(' '); return; }
-  for (const [id, xml] of Object.entries(alignments)) S.alignFile.set(id, xml);
-  $('#pub-status').textContent = `Written: ${resp.target} with the apparatus of ${n} passages` +
-    (fresh ? `; ${recollated} passage${recollated === 1 ? '' : 's'} collated afresh, ${kept} alignment${kept === 1 ? '' : 's'} corrected by hand kept as ${kept === 1 ? 'it is' : 'they are'}` : '') +
-    (Object.keys(alignments).length ? `, and ${Object.keys(alignments).length} alignment files brought up to date` : '') +
-    commitNote(resp) + '.';
-  const parts = [];
-  if (skipped.length) parts.push(h('p', {}, `${skipped.length} passage(s) have no apparatus:`), h('ul', {}, ...skipped.map(([id, why]) => h('li', {}, `${id}: ${why}`))));
-  if (warned.length) parts.push(h('p', {}, `Saktumiva reported problems in ${warned.length} passage(s) (also recorded as comments in the file):`), h('ul', {}, ...warned.map(([id, w]) => h('li', {}, `${id}: ${w}`))));
-  $('#pub-result').replaceChildren(...parts);
-}
-// Two alignment files are the same alignment if they differ only in the guide tree Saktumiva adds to the
-// header (<xenoData><stemma>), whose node ids are new random ones each time: then the file is not rewritten.
-const sameAlignment = (a, b) => a === b ||
-  (!!a && !!b && a.replace(/<xenoData>[\s\S]*?<\/xenoData>/, '') === b.replace(/<xenoData>[\s\S]*?<\/xenoData>/, ''));
-
-// The published file is the edition file exactly as written, plus: the header lines Saktumiva's
-// pages need, any witnesses added to <listWit>, and the apparatus blocks before </TEI>.
-function splicePublished(doc) {
-  let raw = S.raw;
-  if (/<standOff[^>]*type="apparatus"/.test(raw)) throw new Error(`${S.editionFile} already contains apparatus blocks; publishing from it would duplicate them. Publish from the file without apparatus.`);
-  const edits = [];
-  // witnesses added by Saktumiva to sourceDesc/listWit
-  const oldSD = S.origDoc.querySelector('sourceDesc'), newSD = doc.querySelector('sourceDesc');
-  if (oldSD && newSD && serializeEl(oldSD) !== serializeEl(newSD)) {
-    const at = raw.search(/<sourceDesc\b/);
-    const span = at >= 0 ? elementSpanAfter(raw, at, 'sourceDesc') : null;
-    if (!span) throw new Error('cannot find <sourceDesc> in the edition file');
-    edits.push([span[0], span[1], patchElement(raw.slice(span[0], span[1]), serializeEl(oldSD), serializeEl(newSD))]);
-  }
-  // Saktumiva's display shows only note blocks of type notes1-notes4: map the edition's note types onto
-  // those in the published file (the original type is kept as @subtype). Configurable as "publishNoteTypes".
-  const NOTE_SLOTS = S.cfg.publishNoteTypes || {Notes: 'notes1', Note: 'notes1', notes: 'notes1',
-    Emendation: 'notes2', Emendations: 'notes2', Testimonia: 'notes3', Parallels: 'notes3', Sources: 'notes3'};
-  const slotFor = t => /^notes[1-4]$/.test(t) ? null : (NOTE_SLOTS[t] || 'notes4');
-  for (const m of raw.matchAll(/<standOff\b[^>]*>/g)) {
-    const tag = m[0], t = tag.match(/\stype="([^"]*)"/)?.[1];
-    if (!t || t === 'apparatus' || !slotFor(t)) continue;
-    let nt = tag.replace(/\stype="[^"]*"/, ` type="${slotFor(t)}"`);
-    if (!/\ssubtype="/.test(nt)) nt = nt.replace(/\s*\/?>$/, e => ` subtype="${t}"` + e.trimStart());
-    edits.push([m.index, m.index + tag.length, nt]);
-  }
-  // apparatus blocks, in the format Saktumiva writes
-  const apps = [...teiEls(doc, 'standOff')].filter(so => so.getAttribute('type') === 'apparatus').map(serializeEl).join('');
-  const end = scanRaw(raw).teiEnd;
-  if (end < 0) throw new Error('cannot find </TEI> in the edition file');
-  if (apps) edits.push([end, end, (/\n\s*$/.test(raw.slice(0, end)) ? '' : '\n') + apps]);
-  edits.sort((a, b) => b[0] - a[0]);
-  for (const [a, b, t] of edits) raw = raw.slice(0, a) + t + raw.slice(b);
-  // header: XML declaration, stylesheet and the polyfill Saktumiva's pages use
-  raw = raw.replace(/^\uFEFF?\s*<\?xml\s[^?]*\?>\s*/, '').replace(/<\?xml-stylesheet[^>]*\?>\s*/g, '');
-  // The script is loaded relative to the edition file; lib/ sits one folder up,
-  // as in edition.xsl's <xsl:import href="../lib/…">. A string gives another path.
-  const polyfill = typeof S.cfg.publishPolyfill === 'string' ? S.cfg.publishPolyfill : '../lib/js/xslt-polyfill.min.js';
-  // It goes in <teiHeader><xenoData>, where TEI allows elements of other
-  // namespaces (directly under <TEI> it fails TEI validation); browsers run it there too.
-  if (S.cfg.publishPolyfill !== false && !/<xenoData\b[^>]*>\s*<script\b[^>]*xslt-polyfill/.test(raw)) {
-    raw = raw.replace(/[ \t]*<script\b[^>]*xslt-polyfill[^>]*?(?:\/>|>\s*<\/script>)[ \t]*\n?/g, '');
-    const tag = `<script src="${polyfill}" xmlns="http://www.w3.org/1999/xhtml"></script>`;
-    if (/<\/fileDesc>/.test(raw))
-      raw = raw.replace(/([ \t]*)<\/fileDesc>/, (m, ind) => `${m}\n${ind}<xenoData>\n${ind}    ${tag}\n${ind}</xenoData>`);
-    else raw = raw.replace(/<TEI\b[^>]*>/, m => m + '\n' + tag);
-  }
-  const sheet = S.cfg.publishStylesheet ?? 'edition.xsl';
-  raw = '<?xml version="1.0" encoding="UTF-8"?>\n' + (sheet ? `<?xml-stylesheet type="text/xsl" href="${sheet}"?>\n` : '') + raw;
-  parseXML(raw, S.publishTo);   // must be well-formed
-  return raw;
-}
-$('#btn-publish').addEventListener('click', openPublish);
-$('#btn-pub-start').addEventListener('click', runPublish);
-$('#btn-pub-cancel').addEventListener('click', () => { if (pub && S.mode === 'publish') { pub.cancel = true; $('#btn-pub-cancel').textContent = 'Stopping…'; } else $('#publish-dialog').close(); });
-$('#btn-pub-close').addEventListener('click', () => $('#publish-dialog').close());
-$('#publish-dialog').addEventListener('cancel', e => { if (S.mode === 'publish') e.preventDefault(); });
-
-// ================================================================ dialogs: settings, history, help
-function showInfo(title, ...content) {
-  $('#info-body').replaceChildren(h('h3', {}, title), ...content);
-  $('#info-dialog').showModal();
-}
-// ---------------------------------------------------------------- settings
-const GROUP_LABEL = {general: 'General', sanskrit: 'Sanskrit', pali: 'Pali', tamil: 'Tamil', sinhalese: 'Sinhalese'};
-const DIST = {ngrams: 'n-grams', ncd: 'compression distance (NCD)'};
-const TOK = {grapheme: 'Eḻuttu (without conjuncts)', aksara: 'Akṣara (conjuncts and vowels together)', character: 'Consonants and vowels separate', whitespace: 'Whitespace-delimited (words)'};
-function filesTable() {
-  const rows = [
-    ['Section folder', S.section],
-    ['Edition (saved to)', S.editionFile],
-    ['Witnesses', S.witnesses.map(w => `${w.siglum}: ${w.file}`).join('\n')],
-    ['Not loaded', S.badFiles.length ? S.badFiles.map(b => `${b.file}: ${b.error}`).join('\n') : 'none'],
-    ['Existing problems in the edition', S.baseProblems.size ? [...S.baseProblems].join('\n') : 'none found'],
-    ['Collation settings from', S.settingsSource],
-    ['Alignment files', S.cfg.writeAlignments === false ? 'not written' : `written to ${S.cfg.alignmentsDir || 'alignments'}/ for passages you change`],
-    ['Publish writes', S.publishTo + ' (set "publishTo" in editor.config.json to change)'],
-    ['Versioning', S.gitOn ? 'every save is a git commit' : 'folder is not a git repository: saves are not versioned']
-  ];
-  return h('table', {}, ...rows.map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {style: 'white-space:pre-wrap'}, v || ''))));
-}
-// elements occurring inside <text> in the edition and witnesses: name -> {n, files}
-let tagStatsCache = null;
-const STRUCTURAL = new Set(['text', 'body', 'front', 'back', 'group', 'div', 'p', 'lg', 'l', 'ab', 'app', 'lem', 'rdg', 'rdgGrp']);
-function tagStats() {
-  if (tagStatsCache) return tagStatsCache;
-  const m = new Map();
-  const add = (doc, label) => {
-    for (const t of doc.getElementsByTagNameNS(TEI_NS, 'text'))
-      for (const el of t.getElementsByTagNameNS('*', '*')) {
-        if (STRUCTURAL.has(el.localName)) continue;
-        const e = m.get(el.localName) || {n: 0, files: new Set()};
-        e.n++; e.files.add(label); m.set(el.localName, e);
-      }
-  };
-  add(S.origDoc, 'edition');
-  for (const w of S.witnesses) add(w.doc, w.siglum);
-  return (tagStatsCache = m);
-}
-function tagChecklist(ignored) {
-  const stats = tagStats(), on = new Set(ignored);
-  const names = [...saktumivaIgnoreTags, ...[...stats.keys()].filter(t => !saktumivaIgnoreTags.includes(t)).sort((a, b) => stats.get(b).n - stats.get(a).n)];
-  return h('div', {class: 'cols tags'}, ...names.map(t => {
-    const st = stats.get(t);
-    return h('label', {class: 'chk', title: st ? 'in: ' + [...st.files].join(', ') : 'not found in your files'},
-      h('input', {type: 'checkbox', 'data-tag': t, checked: on.has(t)}), ' ', h('code', {}, `<${t}>`), ' ',
-      h('span', {class: 'muted'}, st ? `${st.n}×` : '—'), saktumivaIgnoreTags.includes(t) ? h('span', {class: 'muted'}, ' · Saktumiva default') : '');
-  }));
-}
-function openSettings() {
-  tagStatsCache = null;
-  const C = S.collator, st = C.settings, ap = S.cfg.apparatus || {};
-  const on = new Set(C.selectedIndices);   // what is ticked, also where one normalization overrides another
-  const box = (attrs, label, title) => h('label', {class: 'chk', title}, h('input', {type: 'checkbox', ...attrs}), ' ', label);
-  // normalizations, grouped as in Saktumiva
-  const groups = {};
-  for (const f of filterCatalogue) (groups[f.group] ??= []).push(f);
-  const filterSet = (g, open) => h('details', {open: open || groups[g].some(f => on.has(f.i)) || null},
-    h('summary', {}, GROUP_LABEL[g] || g, ' ', h('span', {class: 'muted'}, `(${groups[g].filter(f => on.has(f.i)).length} of ${groups[g].length} on)`)),
-    h('div', {class: 'cols'}, ...groups[g].map(f => box({'data-filter': f.i, checked: on.has(f.i)}, f.name))));
-  // witnesses' script notes
-  const witRows = S.witnesses.map(w => {
-    const rules = C.witRules.get(w.file) || [];
-    return h('tr', {}, h('th', {}, w.siglum), h('td', {}, rules.length ? h('div', {}, ...rules.map(r => h('div', {}, h('code', {}, r.id), ' → ',
-      r.label ? r.label : h('span', {class: 'error'}, 'not understood (see Help below)')))) : h('span', {class: 'muted'}, 'none')));
-  });
-  const num = (id, v, step = 'any') => h('input', {type: 'number', id, value: v, step, class: 'num'});
-  const body = h('div', {id: 'settings-form', onkeydown: e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); }},
-    h('h3', {}, 'Settings'),
-    h('h4', {}, 'Variants to leave out of the apparatus'),
-    h('p', {class: 'muted'}, 'Readings that differ from the text only in these ways are not given as variants; Saktumiva keeps them as “minor” readings under the lemma. Turning one on takes effect at once. Turning one off that was used for an existing alignment means that passage is collated again.'),
-    ...Object.keys(groups).sort((a, b) => (a === 'general' ? -1 : b === 'general' ? 1 : a === 'sanskrit' ? -1 : b === 'sanskrit' ? 1 : 0)).map(g => filterSet(g, g === 'sanskrit')),
-    h('div', {id: 'set-filter-conflicts', class: 'warning', hidden: true}),
-    h('label', {}, 'Letters treated as the same in all witnesses',
-      h('input', {id: 'set-same', value: ap.sameLetters || '', placeholder: 'e.g.  ś=s, ṇ=n'})),
-    h('h4', {}, 'Witnesses’ own script notes'),
-    box({id: 'set-script', checked: ap.scriptNotes !== false}, 'Obey the <scriptNote>s in each witness’s <scriptDesc>', 'Only for that witness: e.g. script-ba-va makes b and v the same in that manuscript'),
-    h('table', {class: 'small'}, ...witRows),
-    h('h4', {}, 'Apparatus'),
-    box({id: 'set-normlem', checked: ap.normlem ?? true}, 'Use normalized readings (needed for the normalizations above)'),
-    box({id: 'set-merge', checked: ap.mergerdgs ?? true}, 'Merge groups (one entry per word group, as in the alignment)'),
-    h('label', {class: 'chk'}, h('input', {type: 'checkbox', id: 'set-maxom', checked: ap.maxomlength > 0}), ' Separate note for omissions over ',
-      h('input', {type: 'number', id: 'set-maxomlen', value: ap.maxomlength > 0 ? ap.maxomlength : 20, min: 1, class: 'num'}), ' characters'),
-    box({id: 'set-minor', checked: ap.showMinor !== false}, 'Show minor readings in the editor’s apparatus panel (display only)'),
-    h('details', {}, h('summary', {}, h('b', {}, 'Alignment'), ' ', h('span', {class: 'muted'}, '(changing these means every passage is collated again, unless you corrected its alignment by hand)')),
-      h('label', {}, 'Tokenization', h('select', {id: 'set-tok'}, ...Object.entries(TOK).map(([k, v]) => h('option', {value: k, selected: st.tokenization === k}, v)))),
-      h('div', {class: 'row'},
-        h('label', {}, 'Match', num('set-match', st.scoring.match)), h('label', {}, 'Mismatch', num('set-mismatch', st.scoring.mismatch)),
-        h('label', {}, 'Gap opening', num('set-gapo', st.scoring.gap_open)), h('label', {}, 'Gap extension', num('set-gape', st.scoring.gap_extend))),
-      h('div', {class: 'row'},
-        h('label', {}, 'Realign depth', num('set-depth', st.scoring.realigndepth, 1)),
-        h('label', {}, 'Distance function', h('select', {id: 'set-dist'}, ...Object.entries(DIST).map(([k, v]) => h('option', {value: k, selected: st.scoring.distancefunc === k}, v))))),
-      box({id: 'set-rec', checked: st.scoring.recursive}, 'Recursive scoring (score the consonants and vowels within each unit)')),
-    h('h4', {}, 'XML elements'),
-    h('p', {class: 'muted'}, 'A ticked element is left out of the collation together with everything inside it (as Saktumiva’s “Ignore <…>” options). Saktumiva’s defaults come first, then the other elements found inside <text> in your files, with how often they occur. Changing this means passages are collated again.'),
-    tagChecklist(C.ignore),
-    h('label', {}, 'Other elements to ignore', h('input', {id: 'set-tags-other', placeholder: 'element names, separated by commas',
-      value: C.ignore.filter(t => !tagStats().has(t) && !saktumivaIgnoreTags.includes(t)).join(', ')})),
-    h('details', {}, h('summary', {class: 'muted'}, 'What Saktumiva always does with XML'),
-      h('ul', {class: 'muted'},
-        h('li', {}, '<add> and <del>: the witness is collated twice, ante correctionem (without <add>) and post correctionem (without <del>), e.g. Hac and Hpc.'),
-        h('li', {}, '<app> with <rdg wit="…">: each reading counts as the text of the witness(es) named.'),
-        h('li', {}, '<gap>: replaced by a placeholder (one per unit of @quantity), except reason="ellipsis".'),
-        h('li', {}, '<lb break="no">, <pb break="no">: the word continues across the break.'),
-        h('li', {}, 'Comments are ignored; other markup (<unclear>, <sic>, <g> …) keeps its text in the collation unless ticked above.'))),
-    h('details', {}, h('summary', {}, h('b', {}, 'Files')), filesTable(), h('p', {class: 'muted'}, 'These come from editor.config.json in the section folder.')),
-    h('details', {}, h('summary', {}, h('b', {}, 'Help: script notes')),
-      h('p', {}, 'A note whose xml:id has the form ', h('code', {}, 'script-X-Y'), ' (e.g. script-ba-va, script-śa-sa, script-na-ṇa) makes X and Y the same letter for that witness. ',
-        h('code', {}, 'svarna-nasals'), ' (or savarna-nasals) treats anusvāra and the nasal of the same class, and final m and ṃ, as the same.'),
-      h('p', {}, 'For any other note, add a rule to editor.config.json, e.g. ', h('code', {}, '"scriptNoteRules": {"script-ya-ja": "y=j", "my-note": ""}'), ' (an empty rule ignores the note).')),
-    h('p', {id: 'set-error', class: 'error', hidden: true}),
-    h('div', {class: 'dialog-buttons'}, h('span', {class: 'spacer'}),
-      h('button', {type: 'button', onclick: () => $('#info-dialog').close()}, 'Cancel'),
-      h('button', {type: 'button', class: 'primary', onclick: applySettings}, 'Apply')));
-  // normalizations that cannot both apply (e.g. "remove avagrahas" and "avagrahas to short a"): say which one wins
-  const showConflicts = () => {
-    const msgs = conflictMessages([...body.querySelectorAll('[data-filter]')].filter(b => b.checked).map(b => Number(b.dataset.filter)));
-    const box = body.querySelector('#set-filter-conflicts');
-    box.replaceChildren(...msgs.map(m => h('p', {}, '⚠ ' + m)));
-    box.hidden = !msgs.length;
-  };
-  body.addEventListener('change', e => { if (e.target.matches?.('[data-filter]')) showConflicts(); });
-  showConflicts();
-  $('#info-body').replaceChildren(body);
-  $('#info-dialog').classList.add('wide');
-  $('#info-dialog').querySelector('.dialog-buttons.outer').hidden = true;
-  $('#info-dialog').showModal();
-}
-async function applySettings() {
-  const v = id => $('#' + id);
-  const err = msg => { const e = v('set-error'); e.textContent = msg; e.hidden = false; };
-  if (S.log.length) return err('Please save (or undo) your changes first: applying settings reloads the editor.');
-  if (S.mode !== 'read') return err('Please finish the current editing first.');
-  const filters = [...document.querySelectorAll('#settings-form [data-filter]')].filter(b => b.checked)
-    .map(b => filterCatalogue[Number(b.dataset.filter)].name);
-  const st = S.collator.settings;
-  const n = id => { const x = parseFloat(v(id).value); return isNaN(x) ? null : x; };
-  const scoring = {match: n('set-match'), mismatch: n('set-mismatch'), gap_open: n('set-gapo'), gap_extend: n('set-gape'),
-    realigndepth: n('set-depth'), recursive: v('set-rec').checked, distancefunc: v('set-dist').value};
-  if (Object.values(scoring).some(x => x === null)) return err('Please give a number in each scoring field.');
-  const collation = settingsToConfig({...st, tokenization: v('set-tok').value, scoring: {...st.scoring, ...scoring}, filternames: filters,
-    tagfilters: [...new Set([...[...document.querySelectorAll('#settings-form [data-tag]')].filter(b => b.checked).map(b => b.dataset.tag),
-      ...v('set-tags-other').value.split(/[\s,]+/).filter(Boolean)])]});
-  const apparatus = {...(S.cfg.apparatus || {}), normlem: v('set-normlem').checked, mergerdgs: v('set-merge').checked,
-    maxomlength: v('set-maxom').checked ? Math.max(1, parseInt(v('set-maxomlen').value) || 20) : null,
-    scriptNotes: v('set-script').checked, sameLetters: v('set-same').value.trim(), showMinor: v('set-minor').checked};
-  const r = await (await apiFetch('/api/config', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({collation, apparatus})})).json().catch(e => ({ok: false, errors: [e.message]}));
-  if (!r.ok) return err('Not saved: ' + (r.errors || []).join(' '));
-  store.set(S.editionFile + ':current', S.current);
-  location.reload();
-}
-$('#btn-info').addEventListener('click', openSettings);
-$('#info-dialog').addEventListener('close', () => { $('#info-dialog').classList.remove('wide'); $('#info-dialog').querySelector('.dialog-buttons.outer').hidden = false; });
-$('#btn-history').addEventListener('click', async () => {
-  const r = await (await apiFetch('/api/history', {cache: 'no-store'})).json();
-  showInfo(`Saved versions of ${S.editionFile}`, r.commits.length
-    ? h('table', {}, ...r.commits.map(([hsh, d, m]) => h('tr', {}, h('td', {}, h('code', {}, hsh)), h('td', {}, d), h('td', {}, m))))
-    : h('p', {}, S.gitOn ? 'No commits yet.' : 'This folder is not a git repository.'),
-    h('p', {class: 'muted'}, 'To go back to a version, use git (e.g. git checkout <id> -- <file>) or ask Claude.'));
-});
-// ---------------------------------------------------------------- stemma (teiHeader > xenoData > stemma[format=nexml])
-// What a siglum stands for: the section's witnesses, the edition itself, and the <listWit> of the edition's header.
-function siglumNames() {
-  const m = new Map(S.witnesses.map(w => [w.siglum, w.title]));
-  if (S.edSiglum && !m.has(S.edSiglum)) m.set(S.edSiglum, `the edition (${S.editionFile})`);
-  for (const wit of teiEls(S.origDoc, 'witness')) {
-    const sig = wit.querySelector('abbr[type="siglum"]')?.textContent.trim() || xmlid(wit);
-    if (sig && !m.has(sig)) m.set(sig, wit.textContent.replace(/\s+/g, ' ').trim());
-  }
-  return m;
-}
-const stemmaOpts = () => ({proportional: S.prefs?.stemma?.proportional ?? true, lines: S.prefs?.stemma?.lines || 'straight'});
-let stemmaSVG = null;
-function drawStemma() {
-  const all = S.stemmata.stemmata, sel = $('#stemma-which');
-  const st = all.find(x => x.key === sel.value) || all[0];
-  const fig = $('#stemma-figure'), notes = [];
-  const lengthsBox = $('#stemma-lengths');
-  stemmaSVG = null;
-  $('#btn-stemma-svg').disabled = true;
-  $('#stemma-asfile-box').hidden = true;
-  lengthsBox.disabled = false;
-  if (S.stemmata.commented) notes.push(`${S.stemmata.commented === 1 ? 'A <stemma>' : S.stemmata.commented + ' <stemma> elements'} in the teiHeader ${S.stemmata.commented === 1 ? 'is' : 'are'} inside a comment (<!-- … -->) and so not read. Remove the comment marks around it to show it here.`);
-  if (!st) {
-    fig.replaceChildren(h('p', {}, 'The edition’s teiHeader has no stemma that can be read.'));
-  } else if (st.error) {
-    fig.replaceChildren(h('p', {class: 'error'}, `${st.title}: ${st.error}.`));
-  } else {
-    const t = st.tree, o = stemmaOpts();
-    const asFile = $('#stemma-asfile').checked;
-    if (t.leafRoot) {
-      $('#stemma-asfile-box').hidden = false;
-      if (!asFile) notes.push(`In the file the tree is rooted at ${t.root.label}, which has a single branch (SplitsTree roots its trees at the first witness); it is drawn here as a leaf. Tick “Root as in the file” to draw it as the root.`);
-    }
-    const root = t.leafRoot && !asFile ? t.leafRoot : t.root;
-    lengthsBox.disabled = t.lengths === 'none';
-    const lay = layoutTree(root, {proportional: o.proportional && t.lengths !== 'none'});
-    if (t.lengths === 'none') notes.push('The tree has no branch lengths: one step per generation.');
-    else if (lay.proportional) notes.push('The vertical distance shows the length of each branch (scale at the left). Point at a branch for its length.');
-    if (t.lengths === 'some') notes.push('Some branches have no length; they are drawn with length 0.');
-    if (t.negative) notes.push(`${t.negative} branch${t.negative > 1 ? 'es have' : ' has'} a negative length, drawn as 0.`);
-    const names = siglumNames();
-    const describe = sig => names.get(sig) || '';
-    const inTree = stemmaSigla(root);
-    const unknown = inTree.filter(x => !names.has(x));
-    const missing = S.witnesses.map(w => w.siglum).filter(x => !inTree.includes(x));
-    if (unknown.length) notes.push(`Not a witness of this section: ${unknown.join(', ')}.`);
-    if (missing.length) notes.push(`Witnesses of this section not in the stemma: ${missing.join(', ')}.`);
-    fig.innerHTML = renderSVG(lay, {lines: o.lines, describe});
-    stemmaSVG = {svg: renderSVG(lay, {lines: o.lines, describe, standalone: true}), title: st.title};
-    $('#btn-stemma-svg').disabled = false;
-  }
-  $('#stemma-notes').replaceChildren(...notes.map(n => h('p', {}, n)));
-}
-function openStemma() {
-  const all = S.stemmata.stemmata, sel = $('#stemma-which');
-  sel.replaceChildren(...all.map(x => h('option', {value: x.key}, x.title)));
-  sel.hidden = all.length < 2;
-  // nothing to draw (only a commented-out stemma, or ones that cannot be read): no drawing options
-  const drawable = all.some(x => x.tree);
-  for (const el of $('#stemma-dialog .stemma-bar').children) if (el !== sel && el.id !== 'stemma-asfile-box') el.hidden = !drawable;
-  $('#stemma-title').textContent = all.length > 1 ? `Stemmata (${all.length})`
-    : all.length && !/^Stemma \d+$/.test(all[0].title) ? `Stemma: ${all[0].title}` : 'Stemma';   // no name of its own
-  const o = stemmaOpts();
-  $('#stemma-lengths').checked = o.proportional;
-  $('#stemma-lines').value = o.lines;
-  drawStemma();
-  $('#stemma-dialog').showModal();
-}
-const setStemmaOpt = changes => { savePrefs({stemma: {...stemmaOpts(), ...changes}}); drawStemma(); };
-$('#btn-stemma').addEventListener('click', openStemma);
-$('#btn-stemma-close').addEventListener('click', () => $('#stemma-dialog').close());
-$('#stemma-which').addEventListener('change', () => { $('#stemma-asfile').checked = false; drawStemma(); });
-$('#stemma-lengths').addEventListener('change', e => setStemmaOpt({proportional: e.target.checked}));
-$('#stemma-lines').addEventListener('change', e => setStemmaOpt({lines: e.target.value}));
-$('#stemma-asfile').addEventListener('change', drawStemma);
-$('#btn-stemma-svg').addEventListener('click', () => {
-  if (!stemmaSVG) return;
-  const name = `${S.editionFile.replace(/\.[^.]+$/, '')}_${stemmaSVG.title.replace(/[^\p{L}\p{N}]+/gu, '-')}.svg`;
-  const a = h('a', {href: URL.createObjectURL(new Blob([stemmaSVG.svg], {type: 'image/svg+xml'})), download: name});
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-});
-
-// ---------------------------------------------------------------- data export: NEXUS for SplitsTree
-// The alignments of the passages (collating those not yet collated, as Publish does) -> one character matrix.
-const download = (name, text, type = 'text/plain') => {
-  const a = h('a', {href: URL.createObjectURL(new Blob([text], {type: `${type};charset=utf-8`})), download: name});
-  document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-};
-const nexusOpts = () => ({normalize: true, mergeGroups: true, gapsSignificant: false, ...(S.prefs?.nexus || {})});
-let nexusRun = null;
-function openNexus() {
-  const o = nexusOpts();
-  $('#nexus-normalize').checked = o.normalize;
-  $('#nexus-merge').checked = o.mergeGroups;
-  $('#nexus-gaps').checked = o.gapsSignificant;
-  $(`#nexus-dialog input[name="nexus-corr"][value="${o.corrections === 'pc' ? 'pc' : 'ac'}"]`).checked = true;
-  $('#nexus-all-label').textContent = `All ${S.blocks.length} passages of ${S.editionFile}`;
-  $('#nexus-current-label').textContent = isMulti() ? `The ${S.selection.length} passages shown (${selectionLabel(S.selection, S.blocks)})` : `This passage only (${S.current})`;
-  $('#nexus-files-label').textContent = `The saved alignment files (${S.cfg.alignmentsDir || 'alignments'}/) as they are`;
-  // the witnesses, and the edition itself (off: it is the editor's reconstruction, not a witness)
-  const wits = [...S.witnesses.map(w => [w.siglum, w.title, true]), [S.edSiglum, `the edition (${S.editionFile})`, false]];
-  $('#nexus-wits').replaceChildren(...wits.map(([sig, title, on]) =>
-    h('label', {class: 'chk', title}, h('input', {type: 'checkbox', value: sig, ...(on ? {checked: ''} : {})}), ' ', sig)));
-  $('#nexus-progress').hidden = true;
-  $('#nexus-status').textContent = '';
-  $('#nexus-form').inert = false;
-  $('#btn-nexus-go').disabled = false;
-  $('#nexus-dialog').showModal();
-}
-async function runNexus() {
-  const taxa = [...$('#nexus-wits').querySelectorAll('input:checked')].map(i => i.value);
-  if (taxa.length < 2) { $('#nexus-status').textContent = 'Choose at least two witnesses.'; return; }
-  const opts = {normalize: $('#nexus-normalize').checked, mergeGroups: $('#nexus-merge').checked, gapsSignificant: $('#nexus-gaps').checked,
-                corrections: $('#nexus-dialog input[name="nexus-corr"]:checked').value};
-  savePrefs({nexus: opts});
-  const all = $('#nexus-dialog input[name="nexus-scope"]:checked').value === 'all';
-  const ids = all ? S.blocks : isMulti() ? [...S.selection] : [S.current];
-  const part = all ? '' : ids.length > 1 ? `${ids[0]}-${ids[ids.length - 1]}` : ids[0];
-  const asSaved = $('#nexus-dialog input[name="nexus-source"]:checked').value === 'files';
-  const run = nexusRun = {cancel: false};
-  $('#nexus-form').inert = true;
-  $('#btn-nexus-go').disabled = true;
-  const bar = $('#nexus-progress'), status = $('#nexus-status');
-  bar.hidden = false; bar.value = 0;
-  const passages = [], none = [];
-  const t0 = performance.now();
-  for (const [k, id] of ids.entries()) {
-    if (run.cancel) return;
-    const left = k ? Math.round((performance.now() - t0) / k * (ids.length - k) / 60000) : 0;
-    status.textContent = `${id} — ${k + 1} of ${ids.length}${left > 0 ? ` (about ${left} min left)` : ''}`;
-    bar.value = k / ids.length;
-    if (asSaved) {
-      const x = S.cfg.alignmentsDir ? await alignFileText(id) : null;
-      if (x) passages.push({id, xml: x}); else none.push([id, 'no alignment file']);
-      continue;
-    }
-    let res = null;
-    try { res = await getResult(id, {priority: 'high'}); } catch (e) { none.push([id, e.message]); continue; }
-    if (!res || res.none || !res.alignXML) { none.push([id, res?.reason || 'no alignment']); continue; }
-    passages.push({id, xml: res.alignXML});
-  }
-  if (run.cancel) return;
-  bar.value = 1;
-  const how = [opts.normalize ? 'normalized spellings' : 'spellings as written', opts.mergeGroups ? 'one character per word group' : 'one character per aligned cell',
-    opts.gapsSignificant ? 'gaps significant' : 'gaps not significant', opts.corrections === 'pc' ? 'post correctionem' : 'ante correctionem',
-    asSaved ? 'saved alignment files' : 'alignments up to date with the texts'];
-  const r = buildNexus(passages, taxa, {...opts, title: `${S.editionFile}${all ? '' : ', ' + (ids.length > 1 ? ids.join(' ') : part)}: ${taxa.join(', ')}; ${how.join(', ')}. Saktumiva editor ${S.version || ''}`.trim()});
-  none.push(...r.skipped);
-  const base = S.editionFile.replace(/\.[^.]+$/, '');
-  if (r.nchar) download(`${base}${all ? '' : '_' + part}.nex`, r.text);
-  status.replaceChildren(
-    r.nchar ? `Saved ${base}${all ? '' : '_' + part}.nex (in your downloads): ${r.ntax} witnesses, ${r.nchar} characters from ${r.passages} passage${r.passages === 1 ? '' : 's'}.`
-            : 'Nothing to export: no passage has an alignment.',
-    ...(r.tooMany ? [h('br'), `${r.tooMany} character(s) have more readings than NEXUS symbols (54); the extra readings are written as ?.`] : []),
-    ...(none.length ? [h('br'), `Left out (${none.length}): ${none.slice(0, 8).map(([id, why]) => `${id} (${why})`).join('; ')}${none.length > 8 ? ' …' : ''}`] : []));
-  $('#btn-nexus-cancel').textContent = 'Close';
-  nexusRun = null;
-}
-$('#btn-export-nexus').addEventListener('click', () => { $('#btn-nexus-cancel').textContent = 'Cancel'; openNexus(); });
-$('#btn-nexus-go').addEventListener('click', runNexus);
-$('#btn-nexus-cancel').addEventListener('click', () => { if (nexusRun) nexusRun.cancel = true; nexusRun = null; $('#nexus-dialog').close(); });
-$('#nexus-dialog').addEventListener('close', () => { if (nexusRun) nexusRun.cancel = true; nexusRun = null; });
-
-// ================================================================ data export: PDF
-// The chapter of the open passage, typeset by the server (pdfexport.py) as a critical edition in Devanagari.
-let pdfRun = null;
-// the chapter's passages: those in the same <div> as the open one
-function pdfChapter() {
-  const div = S.origById.get(S.current)?.closest('div') || null;
-  const ids = S.blocks.filter(id => { const el = S.origById.get(id); return el && (el.closest('div') || null) === div; });
-  const stem = ids.length > 1 ? ids.reduce((p, id) => { while (p && !id.startsWith(p)) p = p.slice(0, -1); return p; }).replace(/[^A-Za-z0-9]+$/, '') : '';
-  return {div, ids, title: chapterTitle(div), name: stem || S.editionFile.replace(/\.[^.]+$/, '')};
-}
-function pdfSettings() {
-  const saved = S.cfg.pdf || {};
-  // without a saved choice: a witness that looks like a printed edition has a layer of its own
-  const printed = S.witnesses.filter(w => /vulgate|print|edition|\bed\./i.test(`${w.file} ${w.title}`));
-  const separate = saved.separate || printed.map(w => w.siglum);
-  const year = printed.length === 1 ? `${printed[0].file} ${printed[0].title}`.match(/\b(1[5-9]|20)\d\d\b/)?.[0] : null;
-  return {
-    runningHead: saved.runningHead ?? (S.origDoc.querySelector('titleStmt > title')?.textContent.replace(/\s+/g, ' ').trim().split(',')[0] || ''),
-    variantsLabel: saved.variantsLabel ?? 'MS variants',
-    separate,
-    separateLabel: saved.separateLabel ?? (year ? `Variants from the ${year} edition` : 'Variants from the printed edition'),
-    font: saved.font || '',   // '': Sanskrit 2003, which comes with the editor
-    romanFont: saved.romanFont || '',   // '': TeX Gyre Pagella
-    pageNumbers: saved.pageNumbers === 'alternating' ? 'alternating' : '',   // '': running, 1, 2, 3 …
-    // the page, in mm, and the font sizes, in pt; '': as in the book (155 × 235 mm, text area 95 × 185 mm)
-    ...Object.fromEntries(PDF_PAGE.map(k => [k, saved[k] ?? ''])),
-  };
-}
-const PDF_PAGE = ['paperWidth', 'paperHeight', 'textWidth', 'textHeight', 'textSize', 'notesSize', 'firstPage'];
-const PDF_FIELDS = {paperWidth: '#pdf-paper-w', paperHeight: '#pdf-paper-h', textWidth: '#pdf-text-w', textHeight: '#pdf-text-h',
-  textSize: '#pdf-text-size', notesSize: '#pdf-notes-size', firstPage: '#pdf-first-page'};
-// the paper chosen in the dialog, [width, height] in mm; [] for the book's
-function pdfPaper() {
-  const v = $('#pdf-paper').value;
-  $('#pdf-paper-other').hidden = v !== 'other';
-  return v === 'other' ? [$('#pdf-paper-w').value, $('#pdf-paper-h').value].map(Number) : v ? v.split('x').map(Number) : [];
-}
-// an empty text area keeps the book's proportions: the placeholders show what it will be
-function pdfTextArea() {
-  const [w, h] = pdfPaper();
-  $('#pdf-text-w').placeholder = String(Math.round((w || 155) * 95 / 155 * 10) / 10);
-  $('#pdf-text-h').placeholder = String(Math.round((h || 235) * 185 / 235 * 10) / 10);
-}
-$('#pdf-paper').addEventListener('change', pdfTextArea);
-$('#pdf-paper-w').addEventListener('input', pdfTextArea);
-$('#pdf-paper-h').addEventListener('input', pdfTextArea);
-function openPdf() {
-  if (S.mode !== 'read') { toast('Finish or cancel the current edit first.', true); return; }
-  if (S.log.length) { toast('Save your changes first; the PDF is made from the saved edition.', true, 6000); return; }
-  if (!S.current) return;
-  const ch = pdfChapter(), o = pdfSettings();
-  $('#pdf-intro').textContent = `${ch.title || 'The text'}: ${ch.ids.length} passage${ch.ids.length === 1 ? '' : 's'}, set as a critical edition with the text in Devanagari, ` +
-    `numbered lines, and the apparatus and notes at the foot of the page. Passages whose alignment is missing or out of date are collated first.`;
-  $('#pdf-head').value = o.runningHead;
-  $('#pdf-variants').value = o.variantsLabel;
-  $('#pdf-separate-label').value = o.separateLabel;
-  $('#pdf-font').value = [...$('#pdf-font').options].some(op => op.value === o.font) ? o.font : '';
-  $('#pdf-roman-font').value = [...$('#pdf-roman-font').options].some(op => op.value === o.romanFont) ? o.romanFont : '';
-  for (const k of PDF_PAGE) $(PDF_FIELDS[k]).value = o[k];
-  $('#pdf-page-numbers').value = o.pageNumbers;
-  const paper = o.paperWidth === '' && o.paperHeight === '' ? '' : `${o.paperWidth || 155}x${o.paperHeight || 235}`;
-  $('#pdf-paper').value = [...$('#pdf-paper').options].some(op => op.value === paper) ? paper : 'other';
-  pdfTextArea();
-  $('#pdf-separate').replaceChildren(...S.witnesses.map(w =>
-    h('label', {class: 'chk', title: w.title}, h('input', {type: 'checkbox', value: w.siglum, ...(o.separate.includes(w.siglum) ? {checked: ''} : {})}), ' ', w.siglum)));
-  $('#pdf-progress').hidden = true; $('#pdf-status').textContent = '';
-  $('#pdf-form').inert = false; $('#btn-pdf-go').disabled = false; $('#btn-pdf-source').disabled = false;
-  $('#btn-pdf-cancel').textContent = 'Cancel';
-  $('#pdf-dialog').showModal();
-}
-async function runPdf(source) {
-  const ch = pdfChapter();
-  const pdf = {runningHead: $('#pdf-head').value.trim(), variantsLabel: $('#pdf-variants').value.trim() || 'MS variants',
-    separate: [...$('#pdf-separate').querySelectorAll('input:checked')].map(i => i.value), separateLabel: $('#pdf-separate-label').value.trim(),
-    font: $('#pdf-font').value, romanFont: $('#pdf-roman-font').value,
-    pageNumbers: $('#pdf-page-numbers').value};
-  const paper = $('#pdf-paper').value;
-  if (paper !== 'other') [$('#pdf-paper-w').value, $('#pdf-paper-h').value] = paper ? paper.split('x') : ['', ''];
-  for (const k of PDF_PAGE) { const v = $(PDF_FIELDS[k]).value.trim(); pdf[k] = v === '' ? '' : Number(v); }
-  const bad = Object.values(PDF_FIELDS).map(s => $(s)).find(i => !i.checkValidity());
-  if (bad) { $('#pdf-status').textContent = `${bad.getAttribute('aria-label')}: ${bad.validationMessage}`; bad.focus(); return; }
-  const changed = JSON.stringify(pdf) !== JSON.stringify(pdfSettings());
-  const run = pdfRun = {cancel: false};
-  $('#pdf-form').inert = true; $('#btn-pdf-go').disabled = true; $('#btn-pdf-source').disabled = true;
-  const bar = $('#pdf-progress'), status = $('#pdf-status');
-  bar.hidden = false; bar.value = 0;
-  const done = (...content) => { status.replaceChildren(...content); $('#btn-pdf-cancel').textContent = 'Close'; $('#pdf-form').inert = false;
-    $('#btn-pdf-go').disabled = false; $('#btn-pdf-source').disabled = false; pdfRun = null; };
-  // the choices are kept with the section's settings
-  if (changed) {
-    const r = await (await apiFetch('/api/config', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({pdf})})).json().catch(() => ({}));
-    if (r.ok) S.cfg.pdf = pdf;
-  }
-  const doc = S.origDoc.cloneNode(true);
-  for (const so of [...teiEls(doc, 'standOff')].filter(s => s.getAttribute('type') === 'apparatus')) so.remove();
-  const none = [];
-  const t0 = performance.now();
-  for (const [k, id] of ch.ids.entries()) {
-    if (run.cancel) return;
-    const left = k ? Math.round((performance.now() - t0) / k * (ch.ids.length - k) / 60000) : 0;
-    status.textContent = `${id} — ${k + 1} of ${ch.ids.length}${left > 0 ? ` (about ${left} min left)` : ''}`;
-    bar.value = k / ch.ids.length * 0.9;
-    let res = null;
-    try { res = await getResult(id, {priority: 'high'}); } catch (e) { none.push([id, e.message]); continue; }
-    if (!res || res.none || !res.alignXML) { if (res && !res.none) none.push([id, res.reason || 'no alignment']); continue; }
-    try { S.collator.publishInto(doc, id, res.alignXML, `${S.cfg.alignmentsDir || 'alignments'}/${id}.xml`); } catch (e) { none.push([id, e.message]); }
-  }
-  if (run.cancel) return;
-  bar.value = 0.9;
-  status.textContent = source ? 'Writing the LaTeX file…' : 'Typesetting (this takes a little while)…';
-  let resp;
-  try {
-    inlineApparatus(doc, new Set(S.collator.ignore));
-    const first = [...teiEls(doc, '*')].find(e => xmlid(e) === ch.ids[0]);
-    const xml = chapterXML(doc, first?.closest('div') || null, ch.ids);
-    resp = await (await apiFetch('/api/export-pdf', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({xml, name: ch.name, source, options: {...pdf, title: 'Critical edition' + (ch.title ? ' of\n' + ch.title : '')}})})).json();
-  } catch (e) { resp = {ok: false, errors: [e.message]}; }
-  if (run.cancel) return;
-  bar.value = 1;
-  if (!resp.ok) return done('Not made: ' + (resp.errors || []).join(' '));
-  const url = '/api/export-file?name=' + encodeURIComponent(resp.file);
-  const left = none.length ? [h('br'), `Without apparatus (${none.length}): ${none.slice(0, 8).map(([id, why]) => `${id} (${why})`).join('; ')}${none.length > 8 ? ' …' : ''}`] : [];
-  const loose = resp.loose ? [h('br'), `${resp.loose} apparatus entr${resp.loose === 1 ? 'y begins or ends' : 'ies begin or end'} inside other markup: ${resp.loose === 1 ? 'it is' : 'they are'} in the apparatus, but not tied to ${resp.loose === 1 ? 'its' : 'their'} words.`] : [];
-  if (resp.kind === 'pdf') {
-    window.open(url, '_blank');
-    return done('The PDF is ready: ', h('a', {href: url, target: '_blank'}, `open ${resp.file}`), ' · ', h('a', {href: url, download: resp.file}, 'save it'), '.', ...left, ...loose);
-  }
-  const a = h('a', {href: url, download: resp.file}, resp.file);
-  const why = source ? [] : [resp.noTeX
-    ? 'This computer has no XeLaTeX, so the PDF could not be made here. '
-    : (resp.fontMissing ? `${resp.reason} Choose another font above, or install that one. ` : `XeLaTeX stopped: ${resp.reason} `), h('br')];
-  done(...why, 'The LaTeX source is ready: ', a, '. Typeset it with XeLaTeX, or upload the zip file to Overleaf (New Project → Upload Project; Menu → Compiler → XeLaTeX).', ...left, ...loose);
-  if (source) a.click();
-}
-$('#btn-export-pdf').addEventListener('click', openPdf);
-$('#btn-pdf-go').addEventListener('click', () => runPdf(false));
-$('#btn-pdf-source').addEventListener('click', () => runPdf(true));
-$('#btn-pdf-cancel').addEventListener('click', () => { if (pdfRun) pdfRun.cancel = true; pdfRun = null; $('#pdf-dialog').close(); });
-$('#pdf-dialog').addEventListener('close', () => { if (pdfRun) pdfRun.cancel = true; pdfRun = null; });
-
-$('#btn-help').addEventListener('click', () => showInfo('Using the editor',
-  h('p', {}, 'The text you see is the edition file itself. Changes stay in this window until you press Save; then they are written to the TEI file (only the passages and notes you changed) and committed to git.'),
-  h('h3', {}, 'Choosing readings'), h('p', {}, 'Click a word in the text, or point at an apparatus entry, to see its lemma. Press “use” beside a reading to put it in the text. The passage is collated again at once, so the old lemma becomes a variant.'),
-  h('h3', {}, 'Editing the text'), h('p', {}, '“Edit text” lets you type in the verse lines. Grey boxes are markup (caesura, anchors, page breaks…): they are protected, but you can delete them. Tick “Record as emendation” to add an Emendation note. “TEI source” edits the passage as XML for anything else.'),
-  h('h3', {}, 'Correcting the collation'), h('p', {}, '“Correct alignment” shows how the witnesses are lined up, one column per apparatus entry. Join or split columns, or move a witness’s syllable into the neighbouring column; the apparatus follows. Saving writes the passage’s alignment file, marked as corrected by hand, and the editor uses it from then on. If a witness transcription itself is wrong, press “edit” beside it in the Witnesses panel.'),
-  h('h3', {}, 'Trivial variants'), h('p', {}, 'Settings lists Saktumiva’s normalizations (final nasals, visarga sandhi, b/v …): readings that differ only in these ways are kept as “minor” readings, not variants. Each witness’s <scriptNote>s (e.g. script-ba-va) are obeyed for that witness alone.'),
-  h('h3', {}, 'Publishing'), h('p', {}, '“Publish” writes a separate file (named in Settings) containing your edition and notes followed by Saktumiva’s apparatus for every passage (<standOff type="apparatus">), using your corrected alignments where you made them. The alignment files are brought up to date in the same step, and the whole is one git commit. Your edition file itself is not changed.'),
-  h('h3', {}, 'Notes'), h('p', {}, 'Select a word and press “Add note here”. The anchor and the <standOff> note are created with matching ids. Edit or delete notes in the Notes panel.'),
-  h('h3', {}, 'Data export'), h('p', {}, 'PDF of this chapter: the chapter of the open passage as a printed critical edition, with the text in Devanagari, numbered lines, and the apparatus and your notes at the foot of the page. It is typeset on your computer, which needs TeX (XeLaTeX); without TeX, or with “LaTeX source”, you get a zip file to typeset elsewhere, e.g. on Overleaf. The Devanagari font is Sanskrit 2003, which comes with the editor; Sanskrit 2020 and Tiro Devanagari Sanskrit can be chosen if they are installed on your computer. The Roman font, of the headings, the sigla and the notes, is TeX Gyre Pagella; the other TeX Gyre fonts, Libertinus Serif and Junicode, which come with TeX, can be chosen instead, and Brill if it is installed on your computer. Under Page you can choose the paper size, the text area and the font sizes; left empty, they are those of the book. There, too, the number of the first page, and whether the page numbers run on (1, 2, 3 …) or alternate (1, 3, 5 …), for a book with the translation on the facing pages.'),
-  h('p', {}, 'NEXUS for SplitsTree: a character matrix of the aligned readings of the whole section (or this passage), as Saktumiva’s matrix editor exports it. Choose the witnesses (the edition itself is left out unless you tick it) and whether to normalize spellings, merge word groups and count gaps. Passages not yet collated are collated first.'),
-  h('h3', {}, 'Stemma'), h('p', {}, 'If the edition’s teiHeader has a <stemma format="nexml"> (in <xenoData>, as SplitsTree6 or Saktumiva write it), the Stemma button draws it: the sigla at the leaves, branch lengths in proportion or one step per generation. Download SVG saves the drawing.'),
-  h('h3', {}, 'Keys'), h('p', {}, h('kbd', {}, 'Alt ↑/↓'), ' previous/next passage · ', h('kbd', {}, 'E'), ' edit text · ', h('kbd', {}, 'A'), ' correct alignment · ', h('kbd', {}, 'N'), ' add note · ', h('kbd', {}, 'Ctrl Z'), ' undo · ', h('kbd', {}, 'Ctrl S'), ' save · ', h('kbd', {}, 'Esc'), ' cancel editing'),
-  h('p', {class: 'muted'}, 'Undo works until you save. After that, every saved version is in git (History).')));
 
 // ================================================================ wiring
 setupMenu($('#help-menu'));

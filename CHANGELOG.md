@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+* **Stemma**: labelled inner nodes of a stemma codicum (α, β, ν: lost exemplars) are no longer reported as
+  "Not a witness of this section"; only the sigla at the leaves are checked against the witnesses.
+
 ## 0.13.0 (18 December 2026)
 
 * **The manuscript image in a window you can move**: **Enlarge** in the image's title bar (or the image viewer's

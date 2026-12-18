@@ -15,16 +15,17 @@
   <button id="btn-undo" title="Undo (Ctrl+Z)" disabled>Undo</button>
   <button id="btn-redo" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
   <button id="btn-save" class="primary" title="Save to the TEI file (Ctrl+S)" disabled>Save</button>
-  <button id="btn-publish" title="Write the edition with the full apparatus to a separate file">Publish</button>
-  <button id="btn-history" title="Saved versions (git)">History</button>
-  <button id="btn-stemma" title="The stemma in the edition’s teiHeader" hidden>Stemma</button>
-  <div class="menu" id="export-menu">
-    <button id="btn-export-menu" aria-haspopup="true" aria-expanded="false" title="Export data from this section">Data export ▾</button>
+  <div class="menu" id="file-menu">
+    <button id="btn-file-menu" aria-haspopup="true" aria-expanded="false" title="Publish, saved versions, and data export">File ▾</button>
     <div class="menu-items" role="menu" hidden>
+      <button role="menuitem" id="btn-publish" title="Write the edition with the full apparatus to a separate file">Publish…</button>
+      <button role="menuitem" id="btn-history" title="Saved versions (git)">History</button>
+      <div class="menu-sep" role="separator"></div>
       <button role="menuitem" id="btn-export-pdf" title="This chapter typeset as a critical edition in Devanagari">PDF of this chapter…</button>
-      <button role="menuitem" id="btn-export-nexus">NEXUS for SplitsTree…</button>
+      <button role="menuitem" id="btn-export-nexus" title="The aligned readings as a character matrix">NEXUS for SplitsTree…</button>
     </div>
   </div>
+  <button id="btn-stemma" title="The stemma in the edition’s teiHeader" hidden>Stemma</button>
   <button id="btn-info" title="Files and collation settings">Settings</button>
   <button id="btn-projects" title="Open another project or section">Projects</button>
   <div class="menu" id="help-menu">

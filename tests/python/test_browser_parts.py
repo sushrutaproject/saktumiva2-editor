@@ -18,6 +18,32 @@ def errors(page):
     return seen
 
 
+def file_menu(page, item):
+    """Choose an item of the File menu."""
+    page.locator('#btn-file-menu').click()
+    page.locator(item).click()
+    assert page.locator('#file-menu [role="menu"]').is_hidden()          # the menu closes behind the choice
+
+
+def test_the_file_menu_holds_publish_history_and_data_export(page):
+    bar = page.locator('#topbar')
+    assert bar.locator(':scope > button:visible, :scope > .menu > button:visible').all_inner_texts() == [
+        '☰', 'Undo', 'Redo', 'Save', 'File ▾', 'Settings', 'Projects', 'Help ▾', '☰']
+    items = page.locator('#file-menu [role="menu"]')
+    assert items.is_hidden()
+    page.locator('#btn-file-menu').click()
+    assert items.locator('button').all_inner_texts() == ['Publish…', 'History', 'PDF of this chapter…', 'NEXUS for SplitsTree…']
+    assert page.evaluate('document.activeElement.id') == 'btn-publish'  # the keyboard works: arrows, Enter, Esc
+    page.keyboard.press('ArrowDown')
+    assert page.evaluate('document.activeElement.id') == 'btn-history'
+    page.keyboard.press('Escape')
+    assert items.is_hidden() and page.evaluate('document.activeElement.id') == 'btn-file-menu'
+    # it fits a narrow laptop window without the bar's buttons being cut off
+    page.set_viewport_size({'width': 1024, 'height': 700})
+    box = page.locator('#btn-toggle-right').bounding_box()
+    assert box['x'] + box['width'] <= 1024
+
+
 def test_every_part_of_the_screen_is_loaded(page, server):
     for name in ('main', 'core', 'publish', 'settings', 'dataexport', 'help'):
         st, body = server.get(f'/{name}.mjs')
@@ -33,7 +59,7 @@ def test_settings_history_and_help_open(page, errors):
     body = page.locator('#info-body').text_content()            # (the Files table is folded away at first)
     assert 'Section folder' in body and SECTION in body and 'Variants to leave out of the apparatus' in body
     page.keyboard.press('Escape')
-    page.locator('#btn-history').click()
+    file_menu(page, '#btn-history')
     page.locator('#info-dialog[open]').wait_for()
     page.keyboard.press('Escape')
     page.locator('#help-menu [aria-haspopup]').click()
@@ -46,12 +72,10 @@ def test_settings_history_and_help_open(page, errors):
 
 def test_data_export_dialogs_open_and_nexus_is_made_for_a_passage(page, errors):
     open_passage(page, 'SS.3.1.1')
-    page.locator('#export-menu [aria-haspopup]').click()
-    page.locator('#btn-export-pdf').click()
+    file_menu(page, '#btn-export-pdf')
     page.locator('#pdf-dialog[open]').wait_for()
     page.locator('#btn-pdf-cancel').click()
-    page.locator('#export-menu [aria-haspopup]').click()
-    page.locator('#btn-export-nexus').click()
+    file_menu(page, '#btn-export-nexus')
     page.locator('#nexus-dialog[open]').wait_for()
     assert page.locator('#nexus-wits input').count() > 0          # the witnesses to choose from
     page.locator('input[name="nexus-scope"][value="current"]').check()
@@ -63,14 +87,14 @@ def test_data_export_dialogs_open_and_nexus_is_made_for_a_passage(page, errors):
 
 
 def test_publish_opens_and_refuses_while_there_are_unsaved_changes(page, errors):
-    page.locator('#btn-publish').click()
+    file_menu(page, '#btn-publish')
     page.locator('#publish-dialog[open]').wait_for()
     assert 'Your edition file itself is not changed' in page.locator('#pub-intro').inner_text()
     page.locator('#btn-pub-cancel').click()
     page.locator('#publish-dialog[open]').wait_for(state='detached')
     # with an unsaved change, Publish says so and opens nothing (it uses the main file's state and helpers)
     page.evaluate("window.__editor.S.log.push('a change')")
-    page.locator('#btn-publish').click()
+    file_menu(page, '#btn-publish')
     page.wait_for_function("document.querySelector('#toast').textContent.includes('Save your changes first')")
     assert page.locator('#publish-dialog[open]').count() == 0
     page.evaluate('window.__editor.S.log.pop()')

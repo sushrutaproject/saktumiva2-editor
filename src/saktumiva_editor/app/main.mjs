@@ -2211,7 +2211,7 @@ async function save() {
 
 // ================================================================ wiring
 setupMenu($('#help-menu'));
-setupMenu($('#export-menu'));
+setupMenu($('#file-menu'));
 $('#btn-updates').addEventListener('click', checkForUpdates);
 $('#btn-about').addEventListener('click', showAbout);
 $('#btn-projects').addEventListener('click', () => { location.href = '/choose'; });  // beforeunload warns about unsaved changes

@@ -384,7 +384,7 @@ Its parts:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
-│ ☰ Saktumiva editor  chapter1   Undo Redo [Save] Publish History Settings Projects Help▾ ☰ │
+│ ☰ Saktumiva editor  chapter1        Undo Redo [Save] File▾ Settings Projects Help▾ ☰ │
 ├──────────────┬──────────────────────────────────────────┬──────────────────────────────┤
 │ Find…        │ ◀ SS.3.1.3 ▶  Edit text  TEI source  Add note │ Witnesses               │
 │ SS.3.1.1     │                              A−  A  A+   │ ⠿ K  athātaḥ … [image] [edit] │
@@ -446,7 +446,7 @@ In the editor you can:
 
 **Save** (Ctrl+S) writes the passages and notes you changed into the working file (`…_new.xml`), and nothing else:
 the rest of the file keeps its own formatting. Each save is a git commit that lists what you changed, so you can
-always go back (**History** shows the saved versions).
+always go back (**File → History** shows the saved versions).
 
 Before saving, the editor checks that the file has not been changed by another program in the meantime, that the
 result is well-formed XML, and that the `xml:id`s are still unique. If you also use Oxygen or another XML editor,
@@ -461,7 +461,7 @@ Save often. Saving does not publish anything.
 
 ### Publish
 
-When you have done a piece of work, press **Publish**. The editor writes the published file: your working file plus
+When you have done a piece of work, choose **File → Publish…**. The editor writes the published file: your working file plus
 a fresh apparatus for every passage (see part 4). Passages that need collating are collated first; this can take
 some minutes the first time for a long section, and is quick afterwards. At the end the editor lists any passages
 that have no apparatus (for example, passages that no witness contains). The published file and the updated alignment

@@ -5,6 +5,7 @@ import { AlignMatrix } from './aligner.mjs';
 import { setupMenu, checkForUpdates, showAbout } from './common.mjs';
 import { $, h, S, teiEls, nfc, store, toast, apiFetch, fetchText, postJSON, ask } from './core.mjs';
 import { findStemmata } from './stemma.mjs';
+import { fitBox, defaultBox, boxOf, placeBox, makeDraggable } from './floatwin.mjs';
 import { clickSelect, sortByDoc, selectionLabel, encodeSession, decodeSession } from './multi.mjs';
 import { deva, devaPieces } from './deva.mjs';
 import { mergeInFile, splitInFile, findPassage, textNodesOf, snapOffset, offsetPlace, offsetToCount,
@@ -1478,8 +1479,9 @@ const processManifest = data => {
 };
 async function showImage(w, pb) {
   const page = (parseInt(pb.getAttribute('facs')) || 1) - 1;
+  const floating = imageFloating();
   $('#image-panel').hidden = false;
-  if (S.prefs?.hideRight) { savePrefs({hideRight: false}); applyLayoutPrefs(); }   // the image lives in the right-hand panel
+  if (!floating && S.prefs?.hideRight) { savePrefs({hideRight: false}); applyLayoutPrefs(); }   // the image lives in the right-hand panel
   $('#image-title').textContent = `${w.siglum} · ${pb.getAttribute('n') || ''}`;
   try {
     if (!OSD) OSD = (await import('./saktumiva/editmode/openseadragon/openseadragon.min.mjs')).default;
@@ -1489,14 +1491,48 @@ async function showImage(w, pb) {
       const tiles = processManifest(await (await fetch(w.manifest)).json());
       viewer = OSD({element: $('#viewer'), prefixUrl: './saktumiva/editmode/openseadragon/images/', preserveViewport: true,
         visibilityRatio: 1, maxZoomLevel: 3, sequenceMode: true, tileSources: tiles, initialPage: page});
+      // the viewer's own "full page" button opens the movable window in place of filling the whole screen
+      for (const ev of ['pre-full-screen', 'pre-full-page']) viewer.addHandler(ev, e => { e.preventDefaultAction = true; setImageFloating(!imageFloating()); });
       viewerManifest = w.manifest;
     } else viewer.goToPage(page);
-    $('#image-panel').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    if (!floating) $('#image-panel').scrollIntoView({behavior: 'smooth', block: 'nearest'});
   } catch (e) {
     $('#viewer').replaceChildren(h('p', {class: 'error', style: 'padding:12px'}, `Could not load the images (${e.message}). They come from ${w.manifest}; check your internet connection.`));
   }
 }
 $('#btn-image-close').addEventListener('click', () => { $('#image-panel').hidden = true; });
+
+// The image in a window of its own, over the page: moved by its title bar, resized at its lower right corner, so
+// that it can be put wherever the text stays in view. Its place and size are remembered in this browser.
+const imageFloating = () => $('#image-panel').classList.contains('floating');
+function rememberImageBox() { if (imageFloating()) store.set('imageBox', JSON.stringify(boxOf($('#image-panel')))); }
+function setImageFloating(on) {
+  const p = $('#image-panel'), b = $('#btn-image-float');
+  if (on === imageFloating()) return;
+  if (on) {
+    let saved = null;
+    try { saved = JSON.parse(store.get('imageBox') || 'null'); } catch { /* none */ }
+    document.body.append(p);   // out of the right-hand column, so that it stays when the column is hidden
+    p.classList.add('floating');
+    placeBox(p, fitBox(saved || defaultBox(innerWidth, innerHeight), innerWidth, innerHeight));
+  } else {
+    rememberImageBox();
+    p.classList.remove('floating');
+    for (const k of ['left', 'top', 'width', 'height']) p.style[k] = '';
+    $('#right').append(p);
+    if (!p.hidden && S.prefs?.hideRight) { savePrefs({hideRight: false}); applyLayoutPrefs(); }
+  }
+  b.textContent = on ? 'Dock' : 'Enlarge';
+  b.title = on ? 'Put the image back beside the witnesses'
+    : 'Show the image in a large window that you can move (drag its title bar) and resize (drag its lower right corner)';
+  b.setAttribute('aria-pressed', String(on));
+}
+$('#btn-image-float').addEventListener('click', () => setImageFloating(!imageFloating()));
+makeDraggable($('#image-panel'), $('#image-panel .panel-head'), rememberImageBox);
+if (typeof ResizeObserver === 'function') {   // the size, once a resize with the corner is over
+  let t; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(rememberImageBox, 400); }).observe($('#image-panel'));
+}
+addEventListener('resize', () => { if (imageFloating()) placeBox($('#image-panel'), fitBox(boxOf($('#image-panel')), innerWidth, innerHeight)); });
 
 // ================================================================ correcting the alignment
 let AL = null;   // {id, m: AlignMatrix, hist: [], base}
@@ -2264,5 +2300,5 @@ load().catch(e => {
 });
 
 // expose for testing in the browser console
-window.__editor = {S, save, buildRaw, keepRecovery, computeDirty, showSeveral, openPassage, toggleScript, get AL() { return AL; },
+window.__editor = {S, save, setImageFloating, buildRaw, keepRecovery, computeDirty, showSeveral, openPassage, toggleScript, get AL() { return AL; },
   get SP() { return SP; }, setSplitOffset};

@@ -62,4 +62,4 @@ jobs:
       - run: python -m pip install ".[test,browser]"
       - run: python -m playwright install --with-deps chromium
       # every browser test file (tests/python/test_browser_*.py), Merge/Split, Settings, unsaved changes and questions included
-      - run: python -m pytest -q tests/python/test_browser_several.py tests/python/test_browser_apparatus.py tests/python/test_browser_script.py tests/python/test_browser_restructure.py tests/python/test_browser_settings.py tests/python/test_browser_recovery.py tests/python/test_browser_dialogs.py tests/python/test_browser_parts.py
+      - run: python -m pytest -q tests/python/test_browser_several.py tests/python/test_browser_apparatus.py tests/python/test_browser_script.py tests/python/test_browser_restructure.py tests/python/test_browser_settings.py tests/python/test_browser_recovery.py tests/python/test_browser_dialogs.py tests/python/test_browser_parts.py tests/python/test_browser_image.py

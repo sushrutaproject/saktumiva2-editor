@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 (18 December 2026)
 
 * **The manuscript image in a window you can move**: **Enlarge** in the image's title bar (or the image viewer's
   own full-page button, which used to fill the whole screen) now shows the image in a large window of its own over

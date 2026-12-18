@@ -51,7 +51,10 @@ function drawStemma() {
     const names = siglumNames();
     const describe = sig => names.get(sig) || '';
     const inTree = stemmaSigla(root);
-    const unknown = inTree.filter(x => !names.has(x));
+    // labelled inner nodes (α, β … : lost exemplars of a stemma codicum) are not witnesses
+    const leafSigla = [];
+    (function go(n) { if (!n.children.length && n.label) leafSigla.push(n.label); n.children.forEach(go); })(root);
+    const unknown = leafSigla.filter(x => !names.has(x));
     const missing = S.witnesses.map(w => w.siglum).filter(x => !inTree.includes(x));
     if (unknown.length) notes.push(`Not a witness of this section: ${unknown.join(', ')}.`);
     if (missing.length) notes.push(`Witnesses of this section not in the stemma: ${missing.join(', ')}.`);

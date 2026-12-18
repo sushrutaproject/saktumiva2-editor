@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (17 December 2026)
 
 * **A File menu in the top bar**: Publish, History, PDF of this chapter and NEXUS for SplitsTree are now items of
   one **File** menu, where the bar had two buttons and the Data export menu. The bar is shorter, which helps on a

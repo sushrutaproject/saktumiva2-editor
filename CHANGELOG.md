@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+* **The manuscript image in a window you can move**: **Enlarge** in the image's title bar (or the image viewer's
+  own full-page button, which used to fill the whole screen) now shows the image in a large window of its own over
+  the editing screen. Drag it by its title bar to wherever it leaves the text in view, and drag its lower right
+  corner to make it larger or smaller; the image inside is zoomed and moved as before. **Dock** puts it back
+  beside the witnesses. The window opens where it was last left, and stays when the witnesses column is hidden.
+
 ## 0.12.0 (17 December 2026)
 
 * **A File menu in the top bar**: Publish, History, PDF of this chapter and NEXUS for SplitsTree are now items of

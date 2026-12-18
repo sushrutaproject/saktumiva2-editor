@@ -146,8 +146,9 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
 * **Layout**: the ☰ button at the far left (or the [ key) hides and shows the passage list, the ☰ button at the far right (or ]) the
   witnesses; **A− A A+** above the text (or Ctrl+−, Ctrl+0, Ctrl++) change its size, and **अ** (or the D key) shows the text in Devanagari
   (for reading only: the files stay in IAST). These choices are remembered.
-* **Witnesses** (right): each witness's text of the passage, with a button that opens the page image,
-  and **edit**, which corrects the witness's own transcription of the passage (as TEI). That is saved
+* **Witnesses** (right): each witness's text of the passage, with a button that opens the page image
+  (**Enlarge** shows it in a large window that you can move by its title bar and resize at its lower right
+  corner, so that the text stays in view; **Dock** puts it back), and **edit**, which corrects the witness's own transcription of the passage (as TEI). That is saved
   at once to the witness file, with a git commit, and the passage is collated again.
   Drag a witness by its handle (⠿) to reorder the list; the order is remembered. Witnesses that lack the
   passage are listed last. With several passages shown, each witness gives its text of each of them.

@@ -151,7 +151,7 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
   at once to the witness file, with a git commit, and the passage is collated again.
   Drag a witness by its handle (⠿) to reorder the list; the order is remembered. Witnesses that lack the
   passage are listed last. With several passages shown, each witness gives its text of each of them.
-* **Data export** (top bar) → **PDF of this chapter…**: the chapter (adhyāya) of the open passage as a printed
+* **File → PDF of this chapter…**: the chapter (adhyāya) of the open passage as a printed
   critical edition, typeset with XeLaTeX and [reledmac](https://ctan.org/pkg/reledmac): the text in Devanagari with
   numbered lines, below it the readings of the manuscripts, those of a printed edition in a layer of their own, and
   your notes; the content of each `<trailer>` is a note in the margin. This needs TeX on your computer
@@ -167,7 +167,7 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
   apparatus 9 pt), the number of the first page, and whether the page numbers run on (1, 2, 3 …) or alternate
   (1, 3, 5 …, or 2, 4, 6 …: the pages of one side of a book that has the translation on the facing pages). The headings, the fonts and the page you choose in the dialog are stored in
   `editor.config.json` as `"pdf"`.
-* **Data export** (top bar) → **NEXUS for SplitsTree…**: a character matrix of the aligned readings of the section
+* **File → NEXUS for SplitsTree…**: a character matrix of the aligned readings of the section
   (or one passage), as Saktumiva's matrix editor exports it, to open in SplitsTree. Options: the witnesses, Kac or
   Kpc for corrected witnesses, normalized spellings, one character per word group, gaps significant; alignments
   brought up to date first, or the saved files as they are. The NeXML that SplitsTree saves can go into the
@@ -177,7 +177,7 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
   Branch lengths in proportion (with a scale bar) or one step per generation; straight or right-angled lines;
   a list when there are several stemmata or trees; **Download SVG** saves the drawing. Pointing at a branch gives
   its length, at a siglum the witness. A stemma inside an XML comment is not read (the dialog says so).
-* **Publish** (top bar): writes the edition with the full apparatus to a separate file, by default
+* **File → Publish…**: writes the edition with the full apparatus to a separate file, by default
   `<edition>_with-apparatus.xml` in the section folder (set `"publishTo"` in `editor.config.json` to change
   it). It is your edition file exactly as written, plus the stylesheet header, the witnesses in `<listWit>`
   and, after `</text>`, one `<standOff type="apparatus">` per passage, made by Saktumiva's own code exactly as
@@ -206,7 +206,7 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
     Applying settings reloads the editor; save your changes first.
 * **Save** (Ctrl+S) writes only the passages and notes you changed, keeps the file's own
   formatting elsewhere, writes the passage's alignment file to `alignments/`, and makes a git commit
-  listing your edits. Undo (Ctrl+Z) works until you save; after that, use git (History button).
+  listing your edits. Undo (Ctrl+Z) works until you save; after that, use git (File → History).
 
 Safety checks on every save: the file's content must not have been changed on disk meanwhile (e.g. in
 Oxygen, or by restoring an older version in Dropbox), the result must be well-formed XML, and `xml:id`s

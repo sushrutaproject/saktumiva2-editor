@@ -255,6 +255,7 @@ svg.stemma .st-scale text { font: 11px var(--sans); fill: var(--muted); }
   min-width: 190px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
   box-shadow: 0 6px 20px rgba(0,0,0,.15); }
 .menu-items[hidden] { display: none; }
+.menu-sep { height: 1px; margin: 4px 6px; background: var(--line); }
 .menu-items button { border: 0; text-align: left; padding: 7px 10px; border-radius: 5px; }
 .menu-items button:hover, .menu-items button:focus { background: var(--chip); outline: none; }
 #common-dialog { max-width: 620px; }

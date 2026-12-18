@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* **A File menu in the top bar**: Publish, History, PDF of this chapter and NEXUS for SplitsTree are now items of
+  one **File** menu, where the bar had two buttons and the Data export menu. The bar is shorter, which helps on a
+  narrow laptop screen; everything works as before.
 * **Releases no longer wait for macOS**: GitHub is often short of macOS machines, which held releases up for
   hours. A release is now published as soon as the Linux and Windows programs are ready, and the macOS program
   is added to it (with its checksum and attestation) when it has been built. Until then, *Check for updates* on

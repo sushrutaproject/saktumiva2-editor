@@ -32,33 +32,73 @@ export function placeBox(panel, box) {
   Object.assign(panel.style, {left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px'});
 }
 
+/** The box resized by moving the given edges ('n', 's', 'e', 'w', or two of them for a corner) by dx, dy
+ * pixels. The opposite edges stay where they are; the window keeps its smallest size, and an edge moved
+ * outwards stops at the edge of the screen (or where it already was, if it was beyond it). */
+export function resizeBox(b, edges, dx, dy, vw, vh) {
+  let left = b.left, top = b.top, right = b.left + b.width, bottom = b.top + b.height;
+  if (edges.includes('w')) left = Math.min(Math.max(left + dx, Math.min(0, b.left)), right - MIN.width);
+  if (edges.includes('e')) right = Math.max(Math.min(right + dx, Math.max(vw, right)), left + MIN.width);
+  if (edges.includes('n')) top = Math.min(Math.max(top + dy, Math.min(0, b.top)), bottom - MIN.height);
+  if (edges.includes('s')) bottom = Math.max(Math.min(bottom + dy, Math.max(vh, bottom)), top + MIN.height);
+  return {left: Math.round(left), top: Math.round(top), width: Math.round(right - left), height: Math.round(bottom - top)};
+}
+
+export const EDGES = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+
+// Follows one pointer from pointerdown to pointerup: onMove(dx, dy) on every move, onEnd() at the end. Listened to
+// on the window, in the capture phase, so that the image viewer under the pointer cannot keep the moves.
+function follow(e, grabbed, onMove, onEnd) {
+  const win = grabbed.ownerDocument.defaultView, body = grabbed.ownerDocument.body;
+  e.preventDefault();
+  try { grabbed.setPointerCapture?.(e.pointerId); } catch { /* not every pointer can be captured */ }
+  body.classList.add('dragging-window');
+  body.style.cursor = win.getComputedStyle(grabbed).cursor;   // the move or resize cursor, wherever the pointer goes
+  const move = ev => { if (ev.pointerId === e.pointerId) onMove(ev.clientX - e.clientX, ev.clientY - e.clientY); };
+  const end = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    win.removeEventListener('pointermove', move, true);
+    win.removeEventListener('pointerup', end, true);
+    win.removeEventListener('pointercancel', end, true);
+    body.classList.remove('dragging-window');
+    body.style.cursor = '';
+    onEnd();
+  };
+  win.addEventListener('pointermove', move, true);
+  win.addEventListener('pointerup', end, true);
+  win.addEventListener('pointercancel', end, true);
+}
+
 /** Lets the panel be moved by dragging `handle` while the panel has the class `floating`. The buttons in the
  * handle keep working. `onMoved(box)` is called when a drag ends. */
 export function makeDraggable(panel, handle, onMoved = () => {}) {
   const win = panel.ownerDocument.defaultView;
   handle.addEventListener('pointerdown', e => {
     if (e.button !== 0 || !panel.classList.contains('floating') || e.target.closest('button, a, input, select, textarea')) return;
-    e.preventDefault();
-    const start = {x: e.clientX, y: e.clientY, box: boxOf(panel)};
-    try { handle.setPointerCapture?.(e.pointerId); } catch { /* not every pointer can be captured */ }
-    panel.ownerDocument.body.classList.add('dragging-window');
-    // listened to on the window, in the capture phase, so that the image viewer under the pointer cannot keep the moves
-    const move = ev => {
-      if (ev.pointerId !== e.pointerId) return;
-      const b = fitBox({...start.box, left: start.box.left + ev.clientX - start.x, top: start.box.top + ev.clientY - start.y},
-        win.innerWidth, win.innerHeight);
+    const start = boxOf(panel);
+    follow(e, handle, (dx, dy) => {
+      const b = fitBox({...start, left: start.left + dx, top: start.top + dy}, win.innerWidth, win.innerHeight);
       panel.style.left = b.left + 'px'; panel.style.top = b.top + 'px';
-    };
-    const end = ev => {
-      if (ev.pointerId !== e.pointerId) return;
-      win.removeEventListener('pointermove', move, true);
-      win.removeEventListener('pointerup', end, true);
-      win.removeEventListener('pointercancel', end, true);
-      panel.ownerDocument.body.classList.remove('dragging-window');
-      onMoved(boxOf(panel));
-    };
-    win.addEventListener('pointermove', move, true);
-    win.addEventListener('pointerup', end, true);
-    win.addEventListener('pointercancel', end, true);
+    }, () => onMoved(boxOf(panel)));
   });
+}
+
+/** Gives the panel a grip on each edge and corner (shown only while it floats, by the style sheet), by which it
+ * is resized. `onResized(box)` is called when a resize ends. */
+export function makeResizable(panel, onResized = () => {}) {
+  const doc = panel.ownerDocument, win = doc.defaultView;
+  for (const edge of EDGES) {
+    const grip = doc.createElement('div');
+    grip.className = 'grip grip-' + edge;
+    grip.dataset.edge = edge;
+    grip.setAttribute('aria-hidden', 'true');
+    grip.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || !panel.classList.contains('floating')) return;
+      e.stopPropagation();
+      const start = boxOf(panel);
+      follow(e, grip, (dx, dy) => placeBox(panel, resizeBox(start, edge, dx, dy, win.innerWidth, win.innerHeight)),
+        () => onResized(boxOf(panel)));
+    });
+    panel.append(grip);
+  }
 }

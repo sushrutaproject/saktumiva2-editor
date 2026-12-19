@@ -5,7 +5,7 @@ import { AlignMatrix } from './aligner.mjs';
 import { setupMenu, checkForUpdates, showAbout } from './common.mjs';
 import { $, h, S, teiEls, nfc, store, toast, apiFetch, fetchText, postJSON, ask } from './core.mjs';
 import { findStemmata } from './stemma.mjs';
-import { fitBox, defaultBox, boxOf, placeBox, makeDraggable } from './floatwin.mjs';
+import { fitBox, defaultBox, boxOf, placeBox, makeDraggable, makeResizable } from './floatwin.mjs';
 import { clickSelect, sortByDoc, selectionLabel, encodeSession, decodeSession } from './multi.mjs';
 import { deva, devaPieces } from './deva.mjs';
 import { mergeInFile, splitInFile, findPassage, textNodesOf, snapOffset, offsetPlace, offsetToCount,
@@ -1489,8 +1489,10 @@ async function showImage(w, pb) {
       viewer?.destroy(); viewer = null;
       $('#viewer').replaceChildren();
       const tiles = processManifest(await (await fetch(w.manifest)).json());
+      // maxZoomPixelRatio: zoom in until one pixel of the photograph is 4 pixels on the screen, whatever the size of
+      // the window (a fixed zoom level, as before 0.14, allowed less the smaller the window)
       viewer = OSD({element: $('#viewer'), prefixUrl: './saktumiva/editmode/openseadragon/images/', preserveViewport: true,
-        visibilityRatio: 1, maxZoomLevel: 3, sequenceMode: true, tileSources: tiles, initialPage: page});
+        visibilityRatio: 1, maxZoomPixelRatio: 4, sequenceMode: true, tileSources: tiles, initialPage: page});
       // the viewer's own "full page" button opens the movable window in place of filling the whole screen
       for (const ev of ['pre-full-screen', 'pre-full-page']) viewer.addHandler(ev, e => { e.preventDefaultAction = true; setImageFloating(!imageFloating()); });
       viewerManifest = w.manifest;
@@ -1502,7 +1504,7 @@ async function showImage(w, pb) {
 }
 $('#btn-image-close').addEventListener('click', () => { $('#image-panel').hidden = true; });
 
-// The image in a window of its own, over the page: moved by its title bar, resized at its lower right corner, so
+// The image in a window of its own, over the page: moved by its title bar, resized at any edge or corner, so
 // that it can be put wherever the text stays in view. Its place and size are remembered in this browser.
 const imageFloating = () => $('#image-panel').classList.contains('floating');
 function rememberImageBox() { if (imageFloating()) store.set('imageBox', JSON.stringify(boxOf($('#image-panel')))); }
@@ -1524,14 +1526,12 @@ function setImageFloating(on) {
   }
   b.textContent = on ? 'Dock' : 'Enlarge';
   b.title = on ? 'Put the image back beside the witnesses'
-    : 'Show the image in a large window that you can move (drag its title bar) and resize (drag its lower right corner)';
+    : 'Show the image in a large window that you can move (drag its title bar) and resize (drag any edge or corner)';
   b.setAttribute('aria-pressed', String(on));
 }
 $('#btn-image-float').addEventListener('click', () => setImageFloating(!imageFloating()));
 makeDraggable($('#image-panel'), $('#image-panel .panel-head'), rememberImageBox);
-if (typeof ResizeObserver === 'function') {   // the size, once a resize with the corner is over
-  let t; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(rememberImageBox, 400); }).observe($('#image-panel'));
-}
+makeResizable($('#image-panel'), rememberImageBox);
 addEventListener('resize', () => { if (imageFloating()) placeBox($('#image-panel'), fitBox(boxOf($('#image-panel')), innerWidth, innerHeight)); });
 
 // ================================================================ correcting the alignment
@@ -2300,5 +2300,5 @@ load().catch(e => {
 });
 
 // expose for testing in the browser console
-window.__editor = {S, save, setImageFloating, buildRaw, keepRecovery, computeDirty, showSeveral, openPassage, toggleScript, get AL() { return AL; },
+window.__editor = {S, save, setImageFloating, get viewer() { return viewer; }, buildRaw, keepRecovery, computeDirty, showSeveral, openPassage, toggleScript, get AL() { return AL; },
   get SP() { return SP; }, setSplitOffset};

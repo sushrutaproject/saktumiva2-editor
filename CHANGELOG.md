@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 (20 December 2026)
 
 * **Publish: GitHub repository required**: the published edition goes on the web from GitHub (GitHub Pages), so
   Publish needs the XML files of the section to be in a git repository connected to a repository on GitHub (a
@@ -9,9 +9,6 @@
   and a link to the part of the tutorial that shows how to make one, and **Publish** is greyed out, with "GitHub
   repository required" as its tooltip; the File menu's tooltip says so too. A repository connected meanwhile is
   found the next time the dialog opens.
-
-## 0.15.0 (20 December 2026)
-
 * **PDF: TeX installation required**: the PDF of a chapter is typeset with XeLaTeX, which is part of a TeX
   installation (TeX Live, MiKTeX or MacTeX). The editor now looks for it when it starts and each time the PDF
   dialog opens. Where there is none, the dialog says so at the top, and **Make PDF** is greyed out, with "TeX

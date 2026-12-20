@@ -406,7 +406,7 @@ Its parts:
   (this may take a moment for long prose passages; afterwards the result is kept).
 * **Witnesses** (right): each witness's text of the passage, with buttons for its page image and for correcting
   its transcription. **Enlarge** above the image puts it in a large window that you can drag anywhere by its title
-  bar, beside the text you are checking, and resize at its lower right corner; **Dock** puts it back. Drag a witness by its handle (⠿) to put the list in the order you like; witnesses that lack
+  bar, beside the text you are checking, and resize at any edge or corner; **Dock** puts it back. Drag a witness by its handle (⠿) to put the list in the order you like; witnesses that lack
   the passage are always listed last.
 
 Make the screen fit your way of working: the **☰** button at the far left (or the [ key) hides and shows the

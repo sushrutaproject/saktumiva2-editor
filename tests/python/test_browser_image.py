@@ -1,5 +1,5 @@
-"""The manuscript image in a window of its own, which can be moved (by its title bar) and resized while the
-text stays in view, in a real browser. The archive's IIIF server is stood in for by a small manifest and image
+"""The manuscript image in a window of its own, which can be moved (by its title bar) and resized (at any edge
+or corner) while the text stays in view, and zoomed in to the photograph's own resolution and beyond, in a real browser. The archive's IIIF server is stood in for by a small manifest and image
 served by the test, so no internet is needed.
 
 Skipped unless Playwright is installed (see test_browser_several.py).
@@ -72,6 +72,29 @@ def drag_title(page, dx, dy):
     page.mouse.up()
 
 
+def drag_grip(page, edge, dx, dy):
+    g = page.locator(f'{PANEL} .grip-{edge}').bounding_box()
+    x, y = g['x'] + g['width'] / 2, g['y'] + g['height'] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + dx / 2, y + dy / 2, steps=5)
+    page.mouse.move(x + dx, y + dy, steps=5)
+    page.mouse.up()
+
+
+MAX_ZOOM = '(() => { const v = window.__editor.viewer.viewport; return v.viewportToImageZoom(v.getMaxZoom()); })()'
+
+
+def test_the_image_zooms_in_as_far_in_any_window(page, image):
+    """Fully zoomed in, one pixel of the photograph is 4 on the screen, in the column and in the window alike
+    (before, the limit was a zoom level relative to the viewer's width, so a narrower viewer allowed less)."""
+    page.wait_for_function('window.__editor.viewer && window.__editor.viewer.world.getItemCount() > 0')
+    assert abs(page.evaluate(MAX_ZOOM) - 4) < 0.05
+    page.locator('#btn-image-float').click()
+    page.wait_for_timeout(300)                     # the viewer notices its new size
+    assert abs(page.evaluate(MAX_ZOOM) - 4) < 0.05
+
+
 def test_the_image_window_can_be_moved_and_put_back(page, image, errors):
     float_btn = page.locator('#btn-image-float')
     assert float_btn.inner_text() == 'Enlarge'
@@ -94,6 +117,17 @@ def test_the_image_window_can_be_moved_and_put_back(page, image, errors):
     drag_title(page, 0, -(title_y + 5))     # the pointer to the very top: the window's top edge would go above it
     assert box(page)['y'] == 0
     drag_title(page, 0, 150)
+
+    # resized at its left edge (the right edge stays) and at its lower left corner
+    b = box(page)
+    drag_grip(page, 'w', -100, 0)
+    r = box(page)
+    assert abs(r['x'] - (b['x'] - 100)) <= 2 and abs(r['width'] - (b['width'] + 100)) <= 2
+    assert abs((r['x'] + r['width']) - (b['x'] + b['width'])) <= 2 and abs(r['height'] - b['height']) <= 1
+    drag_grip(page, 'sw', 60, -80)
+    r2 = box(page)
+    assert abs(r2['width'] - (r['width'] - 60)) <= 2 and abs(r2['height'] - (r['height'] - 80)) <= 2
+    assert abs(r2['y'] - r['y']) <= 1
 
     # dragging the image itself moves the image in the window, not the window
     b2 = box(page)

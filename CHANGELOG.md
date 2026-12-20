@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* **The image window is resized at any edge**: the window with the manuscript image can now be made larger or
+  smaller by dragging any of its four edges or corners, not only the lower right corner.
+* **The image zooms in fully again**: how far the image could be enlarged depended on the size of its window, so
+  in the movable window (and in the column beside the witnesses) a large photograph could not even be shown at
+  its own resolution. Now it zooms in, in any window, until one pixel of the photograph is four on the screen.
 * **Stemma**: labelled inner nodes of a stemma codicum (α, β, ν: lost exemplars) are no longer reported as
   "Not a witness of this section"; only the sigla at the leaves are checked against the witnesses.
 

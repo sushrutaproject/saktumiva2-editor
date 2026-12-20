@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 (19 December 2026)
 
 * **The image window is resized at any edge**: the window with the manuscript image can now be made larger or
   smaller by dragging any of its four edges or corners, not only the lower right corner.

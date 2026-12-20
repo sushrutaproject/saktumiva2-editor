@@ -211,6 +211,10 @@
 <dialog id="pdf-dialog">
   <h3>PDF of this chapter</h3>
   <p class="muted" id="pdf-intro"></p>
+  <p id="pdf-notex" class="pdf-notex" hidden><strong>TeX installation required.</strong> The PDF is typeset with XeLaTeX,
+    and this computer has no TeX installation the editor can find, so <em>Make PDF</em> is not available.
+    Install TeX Live (on Windows, TeX Live or MiKTeX; on a Mac, MacTeX) and open this dialog again.
+    Meanwhile, <em>LaTeX source</em> saves a zip file to typeset elsewhere, on Overleaf for instance.</p>
   <div id="pdf-form">
     <label for="pdf-head">Running head (top of the left-hand pages)</label>
     <input id="pdf-head">

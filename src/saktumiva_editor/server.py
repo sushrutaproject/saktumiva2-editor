@@ -332,6 +332,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(HTTPStatus.NOT_FOUND)
         if u.path == '/api/recovery':
             return self._json({'recovery': self._recovery()})
+        if u.path == '/api/tex':
+            return self._json(pdfexport.tex_status())   # can the PDF be made on this computer?
         if u.path == '/api/export-file':
             return self._export_file(q.get('name', ''))
         if u.path == '/api/history':

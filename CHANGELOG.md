@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+* **PDF: TeX installation required**: the PDF of a chapter is typeset with XeLaTeX, which is part of a TeX
+  installation (TeX Live, MiKTeX or MacTeX). The editor now looks for it when it starts and each time the PDF
+  dialog opens. Where there is none, the dialog says so at the top, and **Make PDF** is greyed out, with "TeX
+  installation required" as its tooltip; **LaTeX source** still saves a zip file to typeset elsewhere (on Overleaf,
+  say). TeX installed while the editor is open is found the next time the dialog opens. The editor also looks in
+  the places where TeX Live, MiKTeX and MacTeX install XeLaTeX, so it is found even where it is not on the PATH.
+
 ## 0.14.0 (19 December 2026)
 
 * **The image window is resized at any edge**: the window with the manuscript image can now be made larger or

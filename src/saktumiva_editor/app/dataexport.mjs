@@ -217,6 +217,24 @@ function pdfTextArea() {
 $('#pdf-paper').addEventListener('change', pdfTextArea);
 $('#pdf-paper-w').addEventListener('input', pdfTextArea);
 $('#pdf-paper-h').addEventListener('input', pdfTextArea);
+// Whether XeLaTeX is on this computer ({xelatex, reason} from the server; null where that is not known).
+// Without it "Make PDF" is greyed out with "TeX installation required" as its tooltip; the LaTeX
+// source can still be saved. Asked when the editor starts and each time the dialog opens.
+let tex = null;
+const MENU_TITLE = $('#btn-export-pdf').title;
+function showTeX(info) {
+  tex = info && typeof info.xelatex === 'boolean' ? info : null;
+  const none = tex?.xelatex === false, go = $('#btn-pdf-go');
+  if (none) go.setAttribute('aria-disabled', 'true'); else go.removeAttribute('aria-disabled');
+  go.title = none ? 'TeX installation required' : '';
+  $('#pdf-notex').hidden = !none;
+  $('#btn-export-pdf').title = none ? 'TeX installation required for the PDF; the LaTeX source can still be saved' : MENU_TITLE;
+}
+async function checkTeX() {
+  try { showTeX(await (await apiFetch('/api/tex', {cache: 'no-store'})).json()); }
+  catch { showTeX(null); }     // not known: the server says so when the PDF is asked for
+  return tex;
+}
 function openPdf() {
   if (S.mode !== 'read') { toast('Finish or cancel the current edit first.', true); return; }
   if (S.log.length) { toast('Save your changes first; the PDF is made from the saved edition.', true, 6000); return; }
@@ -240,6 +258,7 @@ function openPdf() {
   $('#pdf-form').inert = false; $('#btn-pdf-go').disabled = false; $('#btn-pdf-source').disabled = false;
   $('#btn-pdf-cancel').textContent = 'Cancel';
   $('#pdf-dialog').showModal();
+  checkTeX();
 }
 async function runPdf(source) {
   const ch = pdfChapter();
@@ -295,19 +314,21 @@ async function runPdf(source) {
   const url = '/api/export-file?name=' + encodeURIComponent(resp.file);
   const left = none.length ? [h('br'), `Without apparatus (${none.length}): ${none.slice(0, 8).map(([id, why]) => `${id} (${why})`).join('; ')}${none.length > 8 ? ' …' : ''}`] : [];
   const loose = resp.loose ? [h('br'), `${resp.loose} apparatus entr${resp.loose === 1 ? 'y begins or ends' : 'ies begin or end'} inside other markup: ${resp.loose === 1 ? 'it is' : 'they are'} in the apparatus, but not tied to ${resp.loose === 1 ? 'its' : 'their'} words.`] : [];
+  if (resp.noTeX) showTeX({xelatex: false});         // TeX was there when the dialog opened, and is not now
   if (resp.kind === 'pdf') {
     window.open(url, '_blank');
     return done('The PDF is ready: ', h('a', {href: url, target: '_blank'}, `open ${resp.file}`), ' · ', h('a', {href: url, download: resp.file}, 'save it'), '.', ...left, ...loose);
   }
   const a = h('a', {href: url, download: resp.file}, resp.file);
   const why = source ? [] : [resp.noTeX
-    ? 'This computer has no XeLaTeX, so the PDF could not be made here. '
+    ? 'TeX installation required: this computer has no XeLaTeX, so the PDF could not be made here. '
     : (resp.fontMissing ? `${resp.reason} Choose another font above, or install that one. ` : `XeLaTeX stopped: ${resp.reason} `), h('br')];
   done(...why, 'The LaTeX source is ready: ', a, '. Typeset it with XeLaTeX, or upload the zip file to Overleaf (New Project → Upload Project; Menu → Compiler → XeLaTeX).', ...left, ...loose);
   if (source) a.click();
 }
 $('#btn-export-pdf').addEventListener('click', openPdf);
-$('#btn-pdf-go').addEventListener('click', () => runPdf(false));
+$('#btn-pdf-go').addEventListener('click', () => { if (tex?.xelatex !== false) runPdf(false); });   // greyed out: nothing
 $('#btn-pdf-source').addEventListener('click', () => runPdf(true));
 $('#btn-pdf-cancel').addEventListener('click', () => { if (pdfRun) pdfRun.cancel = true; pdfRun = null; $('#pdf-dialog').close(); });
 $('#pdf-dialog').addEventListener('close', () => { if (pdfRun) pdfRun.cancel = true; pdfRun = null; });
+checkTeX();

@@ -186,6 +186,9 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
   its command-line `apparatus` tool does. Corrected alignments are used as they are; the rest are collated if
   needed (slow the first time for long prose passages; cached afterwards). Alignment files are brought up to
   date and everything is one git commit. Passages without an apparatus are listed at the end.
+  Publish needs the section's XML files to be in a git repository connected to a repository on GitHub (a remote
+  on github.com), since the edition goes on the web from there; without one, the dialog says so and **Publish** is
+  greyed out ("GitHub repository required").
   Tick **Collate all passages afresh** to re-collate every passage you have not corrected by hand (e.g. after a
   Saktumiva update, or to replace old alignment files); corrected alignments are kept.
 * **Settings** (top bar): the collation and apparatus parameters, stored in `editor.config.json`.

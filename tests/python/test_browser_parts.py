@@ -121,6 +121,41 @@ def test_without_tex_make_pdf_is_greyed_out(page, errors):
     assert errors == []
 
 
+def github_answer(page, there):
+    """The server's answer to "are the XML files in a repository on GitHub?", whatever the test folder has."""
+    page.unroute('**/api/github')
+    page.route('**/api/github', lambda route: route.fulfill(
+        json={'github': True, 'repo': 'owner/edition', 'remote': 'origin'} if there else
+             {'github': False, 'reason': 'The git repository of the section folder has no remote on GitHub.'}))
+
+
+def test_without_a_github_repository_publish_is_greyed_out(page, errors):
+    go, note = page.locator('#btn-pub-start'), page.locator('#pub-nogithub')
+    github_answer(page, False)
+    file_menu(page, '#btn-publish')                        # the dialog asks again each time it opens
+    page.locator('#publish-dialog[open]').wait_for()
+    note.wait_for(state='visible')
+    text = note.inner_text()
+    assert 'GitHub repository required' in text and 'no remote on GitHub' in text and 'tutorial' in text
+    assert go.get_attribute('aria-disabled') == 'true' and go.get_attribute('title') == 'GitHub repository required'
+    assert float(go.evaluate('b => getComputedStyle(b).opacity')) < 1          # greyed out
+    assert 'GitHub repository required' in page.locator('#btn-publish').get_attribute('title')
+    go.click(force=True)                                                      # a click does nothing
+    page.wait_for_timeout(300)
+    assert go.is_visible() and page.locator('#pub-status').inner_text() == ''
+    assert page.evaluate('window.__editor.S.mode') == 'read'
+    page.locator('#btn-pub-cancel').click()
+    # the repository connected to GitHub meanwhile: found when the dialog opens again
+    github_answer(page, True)
+    file_menu(page, '#btn-publish')
+    page.locator('#publish-dialog[open]').wait_for()
+    note.wait_for(state='hidden')
+    assert go.get_attribute('aria-disabled') is None and not go.get_attribute('title')
+    assert 'GitHub repository required' not in (page.locator('#btn-publish').get_attribute('title') or '')
+    page.locator('#btn-pub-cancel').click()
+    assert errors == []
+
+
 def test_publish_opens_and_refuses_while_there_are_unsaved_changes(page, errors):
     file_menu(page, '#btn-publish')
     page.locator('#publish-dialog[open]').wait_for()

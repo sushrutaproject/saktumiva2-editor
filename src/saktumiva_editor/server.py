@@ -78,6 +78,43 @@ def in_git_repo(folder: Path) -> bool:
     return bool(r and r.returncode == 0 and r.stdout.strip() == 'true')
 
 
+# a remote on GitHub, in any of the forms git accepts: https://github.com/owner/repo(.git),
+# git@github.com:owner/repo(.git), ssh://git@github.com/owner/repo(.git) (and a user name or token before the host)
+GITHUB_REMOTE = re.compile(r'^(?:(?:https?|ssh|git)://(?:[^@/]*@)?(?:www\.)?github\.com(?::\d+)?/|(?:[^@/:]+@)?github\.com:)'
+                           r'([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$', re.IGNORECASE)
+
+
+def github_repo(url: str):
+    """'owner/repo' if `url` is a GitHub remote, else None. Nothing else of the URL (a token, say) is kept."""
+    m = GITHUB_REMOTE.match((url or '').strip())
+    return f'{m.group(1)}/{m.group(2)}' if m else None
+
+
+def github_status(folder) -> dict:
+    """Whether the section's XML files are in a git repository that has a GitHub remote, which Publish
+    needs: the published edition goes on the web from GitHub (GitHub Pages). Answers
+    {'github': True, 'repo': 'owner/repo', 'remote': name} or {'github': False, 'reason': why}."""
+    if not folder:
+        return {'github': False, 'reason': 'No section is open.'}
+    folder = Path(folder)
+    if git(folder, '--version') is None:
+        return {'github': False, 'reason': 'git was not found on this computer.'}
+    if not in_git_repo(folder):
+        return {'github': False, 'reason': 'The section folder is not in a git repository.'}
+    r = git(folder, 'remote', '-v')
+    remotes = {}
+    for line in (r.stdout if r and r.returncode == 0 else '').splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] not in remotes:
+            remotes[parts[0]] = parts[1]
+    for name in sorted(remotes, key=lambda n: (n != 'origin', n)):      # origin first
+        repo = github_repo(remotes[name])
+        if repo:
+            return {'github': True, 'repo': repo, 'remote': name}
+    return {'github': False, 'reason': 'The git repository of the section folder has no remote on GitHub.' if remotes
+            else 'The git repository of the section folder is not connected to any repository on GitHub (it has no remote).'}
+
+
 # ------------------------------------------------------------------ the version of a file on disk
 
 def file_stamp(path: Path) -> str:
@@ -334,6 +371,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({'recovery': self._recovery()})
         if u.path == '/api/tex':
             return self._json(pdfexport.tex_status())   # can the PDF be made on this computer?
+        if u.path == '/api/github':
+            return self._json(github_status(self.folder))   # can the section be published?
         if u.path == '/api/export-file':
             return self._export_file(q.get('name', ''))
         if u.path == '/api/history':

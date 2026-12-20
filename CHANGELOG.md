@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 (20 December 2026)
 
 * **PDF: TeX installation required**: the PDF of a chapter is typeset with XeLaTeX, which is part of a TeX
   installation (TeX Live, MiKTeX or MacTeX). The editor now looks for it when it starts and each time the PDF

@@ -9,6 +9,9 @@ sync_api = pytest.importorskip('playwright.sync_api')
 
 SECTION = '03-su.sa'
 SLOW = 90_000   # collating a passage afresh in the browser
+# The fixture's working file has an old-style name (…_new.xml): the question whether to rename it, asked when
+# the section is opened, is answered "keep the old name" here (test_browser_rename.py asks it).
+KEEP_NAME = "localStorage.setItem('sktedit:provisional-edition_sarirasthana_new.xml:keepName', '1')"
 
 
 @pytest.fixture(scope='module')
@@ -32,6 +35,7 @@ def page(browser, server, sushruta):
     st, r = server.post('/api/open', {'folder': str(sushruta / SECTION)})
     assert st == 200, r
     ctx = browser.new_context(viewport={'width': 1400, 'height': 900})
+    ctx.add_init_script(KEEP_NAME)
     pg = ctx.new_page()
     pg.on('dialog', lambda d: d.accept())
     pg.goto(server.base + '/')
@@ -190,6 +194,7 @@ def verse_page(browser, server, sushruta):
     st, r = server.post('/api/open', {'folder': str(sushruta / SECTION)})
     assert st == 200, r
     ctx = browser.new_context(viewport={'width': 1400, 'height': 900})
+    ctx.add_init_script(KEEP_NAME)
     pg = ctx.new_page()
     pg.goto(server.base + '/')
     pg.wait_for_function('window.__editor && window.__editor.S.current')

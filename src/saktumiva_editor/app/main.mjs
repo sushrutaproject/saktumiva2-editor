@@ -40,7 +40,7 @@ async function load() {
   if (resp.status === 409) { location.replace('/choose'); return; }
   const info = await resp.json();
   S.folder = info.folder; S.version = info.version;
-  S.cfg = info.config; S.gitOn = info.git; S.editionFile = S.cfg.edition; S.publishTo = info.publishTo;
+  S.cfg = info.config; S.gitOn = info.git; S.editionFile = S.cfg.edition; S.publishTo = info.publishTo; S.renameTo = info.renameTo || null;
   try { S.prefs = (await (await apiFetch('/api/prefs', {cache: 'no-store'})).json()).prefs || {}; } catch { S.prefs = {}; }
   applyLayoutPrefs();
   $('#section').textContent = `— ${info.project && info.project !== info.section ? info.project + ' / ' : ''}${info.section} · ${S.editionFile}`;
@@ -97,6 +97,44 @@ async function load() {
   updateStatus();
   if (S.badFiles.length) toast(`Some files could not be read: ${S.badFiles.map(b => b.file).join(', ')}. See Settings.`, true, 9000);
   await offerRecovery();
+  const done = sessionTake('renamed');
+  if (done) toast(done, false, 12000);
+  else await renameWorkingFile();
+}
+
+// ================================================================ the working file's name
+// The working file used to be named …_new.xml; it is now …_working.xml, and the published file has the plain
+// name. A section with a working file named in the old way is asked, when it is opened, whether to rename it
+// (the server renames it with git mv and changes editor.config.json and the alignment files, in one commit).
+// "Keep the old name" is remembered in this browser; Settings > Files still offers the rename.
+const sessionTake = k => { try { const v = sessionStorage.getItem('sktedit:' + k); sessionStorage.removeItem('sktedit:' + k); return v; } catch { return null; } };
+export async function renameWorkingFile(asked = false) {
+  if (!S.renameTo) return;
+  if (!asked && store.get(S.editionFile + ':keepName')) return;
+  if (S.log.length || S.mode !== 'read') {
+    if (asked) toast('Save your changes first: the file is renamed as it is on disk.', true, 7000);
+    return;
+  }
+  const answer = await ask('Rename the working file?', [
+    `The file you edit in this section is called ${S.editionFile}. Working files are now called …_working.xml, so that ` +
+    `the name says it is the file you edit, and the published file has the plain name.`,
+    h('p', {}, 'Rename it to ', h('b', {}, S.renameTo), `? The published file (${S.publishTo}) keeps its name. ` +
+      'The editor renames the file with git, so that its history goes with it, and changes editor.config.json and the ' +
+      'alignment files to the new name, all in one commit. Afterwards, commit and push as usual.')],
+    [[asked ? 'later' : 'keep', asked ? 'Cancel' : 'Keep the old name'], ...(asked ? [] : [['later', 'Not now']]), ['rename', `Rename to ${S.renameTo}`, true]]);
+  if (answer === 'keep') {
+    store.set(S.editionFile + ':keepName', '1');
+    toast('The working file keeps its name. Settings > Files still offers the rename.', false, 7000);
+  }
+  if (answer !== 'rename') return;
+  let r;
+  try { r = await postJSON('/api/rename-working', {file: S.editionFile, baseMtime: S.mtime}); }
+  catch { r = {ok: false, errors: ['the local server did not answer. Is it still running?']}; }
+  if (!r.ok) { toast('Not renamed: ' + (r.errors || []).join(' '), true, 15000); return; }
+  const last = store.get(S.editionFile + ':current');      // the passage this browser had open
+  if (last) store.set(r.edition + ':current', last);
+  try { sessionStorage.setItem('sktedit:renamed', `Renamed: the working file is now ${r.edition}${commitNote(r)}. Publish still writes ${r.publishTo}.`); } catch { /* the page shows the new name anyway */ }
+  location.reload();
 }
 
 function noteProblems(doc) {

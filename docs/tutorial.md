@@ -169,7 +169,7 @@ file and its witness files. A repository with several chapters looks like this:
 Rasendramangala/                     ← the project (your repository)
 ├── README.md
 ├── chapter1/                        ← a section
-│   ├── provisional_edition_ch1_new.xml
+│   ├── provisional_edition_ch1_working.xml
 │   ├── a1_ahmedabad_ldi_9442_ch1.xml
 │   ├── g_gondal_34_ch1.xml
 │   ├── l_london_ch1.xml
@@ -230,7 +230,7 @@ The easiest way to make one:
 1. **Copy your best witness**, or a printed edition if there is one (the "vulgate"). Its text will be your starting
    point.
 2. **Name the copy so that the editor recognises it**: the name should contain `edition`, and a working copy should
-   end in `_new`, e.g. `provisional-edition_sarirasthana_new.xml` or `provisional_edition_ch1_new.xml`.
+   end in `_working`, e.g. `provisional-edition_sarirasthana_working.xml` or `provisional_edition_ch1_working.xml`.
 3. **Change the header**: the `<title>` (e.g. "Rasendramaṅgala, chapter 1: provisional edition"), and give the
    edition its own siglum, e.g. `<idno type="siglum">Ed</idno>`. Take out the manuscript description that you
    copied.
@@ -260,24 +260,42 @@ Each section has two edition files with almost the same name. It matters which i
 
 ![The working file and the published file](img/working-and-published.svg)
 
-* **`…_new.xml`, the working file.** This is the master copy of your edition: the text and your notes, and nothing
-  else. Every **Save** in the editor writes to it. You may also open it in another XML editor (Oxygen, VS Code …).
-* **`….xml` (without `_new`), the published file.** **Publish** writes it from the working file: your text exactly
-  as it stands, plus the list of witnesses, the link to the page style, and a complete apparatus for every
-  passage, made by Saktumiva's own code. This is the file readers see on the website.
+* **`…_working.xml`, the working file.** This is the master copy of your edition: the text and your notes, and
+  nothing else. Every **Save** in the editor writes to it. You may also open it in another XML editor (Oxygen,
+  VS Code …).
+* **`….xml` (the same name without `_working`), the published file.** **Publish** writes it from the working file:
+  your text exactly as it stands, plus the list of witnesses, the link to the page style, and a complete apparatus
+  for every passage, made by Saktumiva's own code. This is the file readers see on the website.
 
 The published file is **output**. Do not edit it by hand: the next Publish replaces it, and your changes would be
 lost. Correct the working file (or a witness), then publish again.
 
 When you open a section for the first time, the editor proposes which file is which. It takes a file whose name
-contains "edition" and ends in `_new` (or `_working`, `_draft`) as the working file, and a file that already contains
-a Saktumiva apparatus as published output. If there is no published file yet, Publish writes
-`<working file name>_with-apparatus.xml`. To publish to the name without `_new` instead, type that name into the
-**Publish to** field of the setup screen (part 7). It is stored in the section's `editor.config.json`:
+contains "edition" and ends in `_working` (or `_new`, `_draft`) as the working file, and a file that already
+contains a Saktumiva apparatus as published output. If there is no published file yet, Publish writes the working
+file's name without `_working` (`provisional-edition_sarirasthana.xml`); for a working file named otherwise, it
+writes `<working file name>_with-apparatus.xml`. To publish to another name, type it into the **Publish to** field
+of the setup screen (part 7). It is stored in the section's `editor.config.json`:
 
 ```json
 "publishTo": "provisional-edition_sarirasthana.xml"
 ```
+
+### Working files with the old name (`…_new.xml`)
+
+Working files used to end in `_new`. When you open a section whose working file has the old name, the editor asks
+whether to rename it, e.g. `provisional-edition_sarirasthana_new.xml` to
+`provisional-edition_sarirasthana_working.xml`:
+
+* **Rename** renames the file with git, so that its history goes with it (**File → History** still shows the
+  earlier versions), and changes `editor.config.json` and the alignment files to the new name, all in one commit.
+  The published file keeps its name, so its address on the website does not change. Save or discard any unsaved
+  changes first. Afterwards, push as usual.
+* **Not now** asks again the next time you open the section.
+* **Keep the old name** does not ask again in this browser. **Settings → Files** still offers the rename.
+
+If you have other copies of the project (on another computer, or a colleague's), pull there after you push: git
+then renames the file there too.
 
 ---
 
@@ -361,7 +379,7 @@ Start the editor. The first screen is the **project chooser**:
 The chooser lists the sections it finds in the project. The first time you open a section, the **setup screen**
 shows what the editor proposes:
 
-* **Edition**: the working file, the text you edit (`…_new.xml`);
+* **Edition**: the working file, the text you edit (`…_working.xml`);
 * **Witnesses**: the transcriptions collated with it;
 * **Publish to**: the file Publish writes (part 4).
 
@@ -445,7 +463,7 @@ In the editor you can:
 
 ### Save
 
-**Save** (Ctrl+S) writes the passages and notes you changed into the working file (`…_new.xml`), and nothing else:
+**Save** (Ctrl+S) writes the passages and notes you changed into the working file (`…_working.xml`), and nothing else:
 the rest of the file keeps its own formatting. Each save is a git commit that lists what you changed, so you can
 always go back (**File → History** shows the saved versions).
 

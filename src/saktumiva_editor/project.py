@@ -205,6 +205,32 @@ def guess_config(folder: Path, proj: dict = None) -> dict:
     return cfg
 
 
+# The working file used to be named …_new.xml; it is now …_working.xml, beside the published file, which has
+# the plain name (provisional-edition_sarirasthana_working.xml -> provisional-edition_sarirasthana.xml).
+OLD_WORKING_RE = re.compile(r'^(?P<base>.+?)(?P<sep>[-_])new$', re.I)
+WORKING_RE = re.compile(r'^(?P<base>.+?)[-_]working$', re.I)
+
+
+def working_name(edition: str):
+    """The new name for a working file named in the old way (…_new.xml -> …_working.xml), or None."""
+    if not edition:
+        return None
+    p = Path(edition)
+    m = OLD_WORKING_RE.match(p.stem)
+    if not m:
+        return None
+    return p.with_name(f"{m['base']}{m['sep']}working{p.suffix}").as_posix()
+
+
+def plain_name(edition: str):
+    """The published file's name for a working file named …_working.xml (the name without _working), or None."""
+    if not edition:
+        return None
+    p = Path(edition)
+    m = WORKING_RE.match(p.stem)
+    return p.with_name(f"{m['base']}{p.suffix}").as_posix() if m else None
+
+
 def merge(base: dict, over: dict) -> dict:
     out = dict(base)
     for k, v in over.items():

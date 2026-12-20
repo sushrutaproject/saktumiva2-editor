@@ -72,8 +72,8 @@ needed, and it is saved as **`editor.config.json`** in the section folder:
 
 * **edition**: the working edition, the master text you edit (in the editor or in another XML editor).
 * **witnesses**: the manuscript and printed-edition files. Corrections made in the editor are saved there.
-* **publishTo**: the file **Publish** writes: the edition with a fresh apparatus (default
-  `<edition>_with-apparatus.xml`).
+* **publishTo**: the file **Publish** writes: the edition with a fresh apparatus (default: for a working file
+  named `…_working.xml`, the same name without `_working`; otherwise `<edition>_with-apparatus.xml`).
 * **alignmentsDir** (`alignments`), **settingsFrom** (an alignment file whose collation settings are used),
   **collation**, **apparatus**, **extraIgnoreTags**, **scriptNoteRules**: see Settings below.
 * **publishStylesheet** / **publishPolyfill**: the `<?xml-stylesheet?>` at the top of the published file and the XSLT
@@ -179,9 +179,10 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
   Branch lengths in proportion (with a scale bar) or one step per generation; straight or right-angled lines;
   a list when there are several stemmata or trees; **Download SVG** saves the drawing. Pointing at a branch gives
   its length, at a siglum the witness. A stemma inside an XML comment is not read (the dialog says so).
-* **File → Publish…**: writes the edition with the full apparatus to a separate file, by default
-  `<edition>_with-apparatus.xml` in the section folder (set `"publishTo"` in `editor.config.json` to change
-  it). It is your edition file exactly as written, plus the stylesheet header, the witnesses in `<listWit>`
+* **File → Publish…**: writes the edition with the full apparatus to a separate file in the section folder: by
+  default the working file's name without `_working` (`edition_ch1_working.xml` → `edition_ch1.xml`), or
+  `<edition>_with-apparatus.xml` for a working file named otherwise (set `"publishTo"` in `editor.config.json` to
+  change it). It is your edition file exactly as written, plus the stylesheet header, the witnesses in `<listWit>`
   and, after `</text>`, one `<standOff type="apparatus">` per passage, made by Saktumiva's own code exactly as
   its command-line `apparatus` tool does. Corrected alignments are used as they are; the rest are collated if
   needed (slow the first time for long prose passages; cached afterwards). Alignment files are brought up to

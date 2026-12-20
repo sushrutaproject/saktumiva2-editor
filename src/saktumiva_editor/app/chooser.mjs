@@ -95,7 +95,7 @@ async function setup(path) {
   const edSel = h('select', {id: 'ed'}, h('option', {value: ''}, '— choose the edition file —'),
     ...files.map(f => h('option', {value: f, selected: f === cfg.edition}, f)));
   const wits = h('div', {class: 'wits'});
-  const pub = h('input', {id: 'pub', value: cfg.publishTo || '', placeholder: '(default) <edition>_with-apparatus.xml', spellcheck: 'false'});
+  const pub = h('input', {id: 'pub', value: cfg.publishTo || '', placeholder: '(default) the name without _working, else <edition>_with-apparatus.xml', spellcheck: 'false'});
   const err = h('p', {class: 'error', hidden: true});
   const drawWits = () => {
     const ed = edSel.value, chosen = new Set([...wits.querySelectorAll('input:checked')].map(i => i.value));

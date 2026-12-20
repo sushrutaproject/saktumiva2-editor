@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+* **The working file is now called …_working.xml**: the file you edit used to end in `_new`, beside the published
+  file with the plain name, which did not say which was which. Working files are now named `…_working.xml`
+  (`provisional-edition_sarirasthana_working.xml`), and the published file keeps the plain name
+  (`provisional-edition_sarirasthana.xml`), so its address on the website does not change. When you open a section
+  whose working file has the old name, the editor asks whether to rename it: it renames the file with git (its
+  history goes with it, and **File → History** follows it across the rename) and changes `editor.config.json` and
+  the alignment files to the new name, in one commit. Nothing is renamed while there are unsaved changes, or if a
+  file with the new name is already there. **Not now** asks again next time; **Keep the old name** does not, and
+  **Settings → Files** still offers the rename.
+* **Publish to the plain name**: for a working file named `…_working.xml` with no **Publish to** set, Publish now
+  writes the same name without `_working`, instead of `…_working_with-apparatus.xml` (unless a file of another
+  kind already has that name, or the section has published to the old name before). Other working files publish
+  as before.
+
 ## 0.15.0 (20 December 2026)
 
 * **Publish: GitHub repository required**: the published edition goes on the web from GitHub (GitHub Pages), so

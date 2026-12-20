@@ -412,3 +412,146 @@ def test_without_git_publish_says_so(tmp_path, monkeypatch):
     from saktumiva_editor import server as srv
     monkeypatch.setattr(srv, 'git', lambda folder, *args, **kw: None)
     assert srv.github_status(tmp_path) == {'github': False, 'reason': 'git was not found on this computer.'}
+
+
+# ------------------------------------------------------------------ the working file's name
+
+def _git(folder, *args):
+    return subprocess.run(['git', *args], cwd=folder, capture_output=True, text=True).stdout
+
+
+def test_working_file_names():
+    from saktumiva_editor import project
+    assert project.working_name('provisional-edition_sarirasthana_new.xml') == 'provisional-edition_sarirasthana_working.xml'
+    assert project.working_name('ed-ch1-new.txt') == 'ed-ch1-working.txt'
+    assert project.working_name('provisional-edition_sarirasthana.xml') is None
+    assert project.working_name('provisional-edition_sarirasthana_working.xml') is None
+    assert project.plain_name('provisional-edition_sarirasthana_working.xml') == 'provisional-edition_sarirasthana.xml'
+    assert project.plain_name('provisional-edition_sarirasthana_new.xml') is None
+
+
+def test_publish_goes_to_the_plain_name_of_a_working_file(tmp_path):
+    from saktumiva_editor import server
+    cfg = {'edition': 'edition_ch1_working.xml', 'witnesses': ['a.xml']}
+    assert server.publish_target(cfg, tmp_path) == 'edition_ch1.xml'
+    assert server.publish_target({**cfg, 'publishTo': 'out.xml'}, tmp_path) == 'out.xml'
+    # a file of another kind already has the plain name: it is not written over
+    (tmp_path / 'edition_ch1.xml').write_text('<TEI xmlns="http://www.tei-c.org/ns/1.0"/>', encoding='utf-8')
+    assert server.publish_target(cfg, tmp_path) == 'edition_ch1_working_with-apparatus.xml'
+    (tmp_path / 'edition_ch1.xml').write_text('<TEI><standOff type="apparatus"/></TEI>', encoding='utf-8')
+    assert server.publish_target(cfg, tmp_path) == 'edition_ch1.xml'
+    # a working file named in the old way publishes where it did
+    assert server.publish_target({'edition': 'edition_ch1_new.xml'}, tmp_path) == 'edition_ch1_new_with-apparatus.xml'
+
+
+def test_rename_of_an_old_style_working_file(server, sushruta):
+    folder = sushruta / '03-su.sa'
+    old, new = 'provisional-edition_sarirasthana_new.xml', 'provisional-edition_sarirasthana_working.xml'
+    before = (folder / old).read_bytes()
+    st, r = server.post('/api/open', {'folder': str(folder)})
+    assert st == 200
+    st, info = server.get('/api/config')
+    assert info['renameTo'] == new and info['publishTo'] == 'provisional-edition_sarirasthana.xml'
+    st, r = server.post('/api/rename-working', {'file': old, 'baseMtime': info['mtimes'][old]})
+    assert st == 200 and r['ok'] and r['commit'], r
+    assert r['edition'] == new and r['publishTo'] == 'provisional-edition_sarirasthana.xml'
+    assert not (folder / old).exists() and (folder / new).read_bytes() == before
+    cfg = json.loads((folder / 'editor.config.json').read_text(encoding='utf-8'))
+    assert cfg['edition'] == new and cfg['publishTo'] == 'provisional-edition_sarirasthana.xml'
+    for a in (folder / 'alignments').glob('*.xml'):
+        text = a.read_text(encoding='utf-8')
+        assert old not in text and f'source="{new}"' in text
+    # one commit, which git sees as a rename, and nothing left over
+    show = _git(sushruta, 'show', '--stat', '-M', '--format=%s', 'HEAD')
+    assert 'Working file renamed' in show and '=>' in show
+    assert _git(sushruta, 'status', '--porcelain') == ''
+    assert len(_git(sushruta, 'log', '--follow', '--format=%h', '--', f'03-su.sa/{new}').split()) == 2
+    st, info = server.get('/api/config')
+    assert info['renameTo'] is None and info['config']['edition'] == new
+    st, h = server.get('/api/history')
+    assert len(h['commits']) == 2          # the history goes back past the rename
+    # once is enough
+    st, r = server.post('/api/rename-working', {'file': new, 'baseMtime': info['mtimes'][new]})
+    assert st == 400 and not r['ok']
+
+
+def test_rename_keeps_the_place_publish_wrote_to(server, rasendra):
+    folder = rasendra / 'chapter1'
+    setup_and_open(server, folder)
+    st, info = server.get('/api/config')
+    ed = info['config']['edition']
+    old = ed.replace('.txt', '_new.txt')
+    _git(rasendra, 'mv', f'chapter1/{ed}', f'chapter1/{old}')
+    cfg = json.loads((folder / 'editor.config.json').read_text(encoding='utf-8'))
+    cfg['edition'] = old
+    cfg.pop('publishTo', None)
+    (folder / 'editor.config.json').write_text(json.dumps(cfg), encoding='utf-8')
+    published = old.replace('.txt', '_with-apparatus.xml')
+    (folder / published).write_text('<TEI><standOff type="apparatus"/></TEI>', encoding='utf-8')
+    _git(rasendra, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'old names')
+    _git(rasendra, '-c', 'user.name=t', '-c', 'user.email=t@t', 'add', '-A')
+    _git(rasendra, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'published')
+    st, info = server.get('/api/config')
+    assert info['publishTo'] == published
+    st, r = server.post('/api/rename-working', {'file': old, 'baseMtime': info['mtimes'][old]})
+    assert st == 200 and r['ok'], r
+    assert r['publishTo'] == published      # still the file Publish wrote before, now named in editor.config.json
+    assert json.loads((folder / 'editor.config.json').read_text(encoding='utf-8'))['publishTo'] == published
+
+
+def test_rename_refuses_and_changes_nothing(server, sushruta, editor_home):
+    folder = sushruta / '03-su.sa'
+    old, new = 'provisional-edition_sarirasthana_new.xml', 'provisional-edition_sarirasthana_working.xml'
+    server.post('/api/open', {'folder': str(folder)})
+    st, info = server.get('/api/config')
+    base = info['mtimes'][old]
+    head = _git(sushruta, 'rev-parse', 'HEAD')
+    cfg_before = (folder / 'editor.config.json').read_bytes()
+    # not the working file
+    st, r = server.post('/api/rename-working', {'file': 'kl_699_sarirasthana.xml', 'baseMtime': base})
+    assert st == 400
+    # the file changed on disk since the page loaded it
+    st, r = server.post('/api/rename-working', {'file': old, 'baseMtime': '1-0000'})
+    assert st == 409 and 'Nothing was renamed' in r['errors'][0]
+    # unsaved changes kept for recovery
+    st, r = server.post('/api/recovery', {'file': old, 'base': base, 'doc': '<TEI/>', 'log': ['an edit']})
+    assert st == 200
+    st, r = server.post('/api/rename-working', {'file': old, 'baseMtime': base})
+    assert st == 409 and 'unsaved changes' in r['errors'][0]
+    server.post('/api/recovery', {'clear': True})
+    # a file with the new name is there already
+    (folder / new).write_text('something else', encoding='utf-8')
+    st, r = server.post('/api/rename-working', {'file': old, 'baseMtime': base})
+    assert st == 409 and 'already a file' in r['errors'][0]
+    (folder / new).unlink()
+    assert (folder / old).exists() and (folder / 'editor.config.json').read_bytes() == cfg_before
+    assert _git(sushruta, 'rev-parse', 'HEAD') == head
+
+
+def test_rename_puts_the_file_back_when_the_settings_cannot_be_written(server, sushruta, monkeypatch):
+    from saktumiva_editor import server as srv
+    folder = sushruta / '03-su.sa'
+    old = 'provisional-edition_sarirasthana_new.xml'
+    server.post('/api/open', {'folder': str(folder)})
+    st, info = server.get('/api/config')
+
+    def fail(pairs):
+        raise srv.WriteFailed('editor.config.json could not be written (disk full). Nothing was changed: the files are as they were.')
+    monkeypatch.setattr(srv, 'replace_together', fail)
+    st, r = server.post('/api/rename-working', {'file': old, 'baseMtime': info['mtimes'][old]})
+    assert st == 500 and f'{old} keeps its name' in r['errors'][0]
+    assert (folder / old).exists()
+    assert _git(sushruta, 'status', '--porcelain') == ''
+
+
+def test_rename_without_git(server, tmp_path):
+    import shutil
+    from conftest import FIXTURES
+    folder = tmp_path / 'plain'
+    shutil.copytree(FIXTURES / 'sushruta-sarira' / 'section', folder)
+    old, new = 'provisional-edition_sarirasthana_new.xml', 'provisional-edition_sarirasthana_working.xml'
+    server.post('/api/open', {'folder': str(folder)})
+    st, info = server.get('/api/config')
+    st, r = server.post('/api/rename-working', {'file': old, 'baseMtime': info['mtimes'][old]})
+    assert st == 200 and r['ok'] and r['commit'] is None
+    assert (folder / new).exists() and not (folder / old).exists()

@@ -50,12 +50,20 @@ mimetypes.add_type('text/javascript', '.js')
 mimetypes.add_type('application/xml', '.xml')
 
 
-def publish_target(cfg: dict) -> str:
-    """Where the edition with the full apparatus is written (inside the section folder)."""
+def publish_target(cfg: dict, folder: Path = None) -> str:
+    """Where the edition with the full apparatus is written (inside the section folder): "publishTo" if it is
+    set; for a working file named …_working.xml, the same name without _working (unless that is the edition, a
+    witness, or a file of another kind already in the folder, or the section has already published to the
+    other name); else <working file>_with-apparatus.xml."""
     if cfg.get('publishTo'):
         return cfg['publishTo']
     stem = Path(cfg.get('edition') or 'edition.xml').stem
-    return f'{stem}_with-apparatus.xml'
+    fallback = f'{stem}_with-apparatus.xml'
+    plain = project.plain_name(cfg.get('edition'))
+    if plain and plain not in [cfg.get('edition')] + list(cfg.get('witnesses') or []):
+        if folder is None or not ((folder / fallback).exists() or ((folder / plain).exists() and not project.has_apparatus(folder / plain))):
+            return plain
+    return fallback
 
 
 # ------------------------------------------------------------------ git
@@ -357,7 +365,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if f and (self.folder / f).exists():
                     mtimes[f] = file_stamp(self.folder / f)
             root = project.find_project_root(self.folder)
-            return self._json({'config': cfg, 'publishTo': publish_target(cfg), 'folder': str(self.folder),
+            return self._json({'config': cfg, 'publishTo': publish_target(cfg, self.folder), 'renameTo': project.working_name(cfg.get('edition')), 'folder': str(self.folder),
                                'section': self.folder.name, 'project': project.project_name(root),
                                'mtimes': mtimes, 'git': in_git_repo(self.folder), 'version': __version__})
         if u.path == '/api/cache':
@@ -379,8 +387,8 @@ class Handler(SimpleHTTPRequestHandler):
             if not self.folder:
                 return self._json({'commits': []})
             cfg = load_config(self.folder)
-            r = git(self.folder, 'log', '-n', '30', '--date=format:%Y-%m-%d %H:%M',
-                    '--format=%h\t%ad\t%s', '--', cfg['edition'])
+            r = git(self.folder, 'log', '-n', '30', '--follow', '--date=format:%Y-%m-%d %H:%M',
+                    '--format=%h\t%ad\t%s', '--', cfg['edition'])   # --follow: from before a rename too
             lines = [l.split('\t') for l in (r.stdout.splitlines() if r and r.returncode == 0 else [])]
             return self._json({'commits': lines})
         try:
@@ -465,6 +473,83 @@ class Handler(SimpleHTTPRequestHandler):
         except WriteFailed as e:
             return self._json({'ok': False, 'errors': [e.message]}, 500)
         return self._json({'ok': True, 'copy': os.path.relpath(path, self.folder)})
+
+    def _rename_working(self, req):
+        """Give a working file named in the old way (…_new.xml) its new name (…_working.xml), once: the file
+        itself (with git mv, so that its history goes with it), the section's editor.config.json and the
+        alignment files that name it, in one commit. The published file keeps its name and its place: if
+        Publish wrote to a name made from the old one, editor.config.json now names that file. Nothing is
+        changed unless all of it can be."""
+        cfg = load_config(self.folder)
+        old = cfg.get('edition')
+        if req.get('file') != old:
+            return self._json({'ok': False, 'errors': ['only the working file of this section can be renamed']}, 400)
+        new = project.working_name(old)
+        if not new:
+            return self._json({'ok': False, 'errors': [f'{old} is not named in the old way (…_new)']}, 400)
+        src, dst = self._safe(old), self._safe(new)
+        refuse = lambda why: self._json({'ok': False, 'errors': [why + ' Nothing was renamed.']}, 409)
+        if dst.exists():
+            return refuse(f'There is already a file called {new}.')
+        if new in cfg.get('witnesses', []) or new == publish_target(cfg, self.folder):
+            return refuse(f'{new} is already the name of a witness or of the published file.')
+        rec = self._recovery()
+        if rec and rec.get('file') == old and rec.get('log'):
+            return refuse(f'{old} has unsaved changes. Save or discard them first.')
+        if not unchanged_since(src, req.get('baseMtime')):
+            return refuse(f'{old} has changed on disk since you opened it. Reload the page first.')
+
+        # what changes besides the file itself
+        own = dict(project.read_section_config(self.folder) or {})
+        own['edition'] = new
+        old_target = publish_target(cfg, self.folder)
+        if not cfg.get('publishTo') and (self.folder / old_target).exists():
+            own['publishTo'] = old_target          # Publish goes on writing to the file it wrote before
+        pairs = [(self.folder / CONFIG_NAME, json.dumps(own, indent=2, ensure_ascii=False) + '\n')]
+        adir = self._safe(cfg.get('alignmentsDir', 'alignments'))
+        attr = lambda name: 'source="' + name.replace('&', '&amp;').replace('"', '&quot;') + '"'
+        if adir.is_dir():
+            for a in sorted(adir.glob('*.xml')):
+                try:
+                    text = a.read_text(encoding='utf-8')
+                except (OSError, UnicodeDecodeError):
+                    continue
+                if attr(old) in text:
+                    pairs.append((a, text.replace(attr(old), attr(new))))
+
+        tracked = False
+        if in_git_repo(self.folder):
+            r = git(self.folder, 'ls-files', '--error-unmatch', '--', old)
+            tracked = bool(r and r.returncode == 0)
+
+        def move(a, b):
+            """Rename a to b (with git mv where git knows the file). Raises OSError."""
+            if tracked:
+                r = git(self.folder, 'mv', '--', a, b)
+                if r is None or r.returncode != 0:
+                    raise OSError(((r.stderr or r.stdout).strip() if r else '') or 'git did not answer')
+            else:
+                os.rename(self._safe(a), self._safe(b))
+        try:
+            move(old, new)
+        except OSError as e:
+            return self._json({'ok': False, 'errors': [f'{old} could not be renamed ({e}). Nothing was changed.']}, 500)
+        try:
+            replace_together(pairs)
+        except WriteFailed as e:
+            try:
+                move(new, old)
+            except OSError:
+                return self._json({'ok': False, 'errors': [f'{e.message} The working file is now called {new}, '
+                                                           f'but {CONFIG_NAME} still names {old}: rename it back by hand.']}, 500)
+            return self._json({'ok': False, 'errors': [f'{e.message} {old} keeps its name.']}, 500)
+        rel = lambda p: Path(os.path.relpath(p, self.folder)).as_posix()
+        written = [new] + [rel(p) for p, _ in pairs]
+        merged = load_config(self.folder)
+        return self._json({'ok': True, 'edition': new, 'publishTo': publish_target(merged, self.folder),
+                           'written': written,
+                           **self._commit(written, f'Working file renamed: {old} is now {new}',
+                                          gone=[old] if tracked else [])})
 
     # ---------------------------------------------------------- project chooser
     def _browse(self, path):
@@ -572,6 +657,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._export_pdf(req)   # not under the lock: typesetting takes a while and writes nothing in the project
         handlers = {'/api/publish': self._publish, '/api/config': self._set_config, '/api/save': self._save,
                     '/api/restructure': self._restructure, '/api/save-copy': self._save_copy,
+                    '/api/rename-working': self._rename_working,
                     '/api/alignments': lambda r: self._write_alignments(r.get('alignments') or {}, r.get('message'))}
         if u.path not in handlers:
             return self.send_error(HTTPStatus.NOT_FOUND)
@@ -580,7 +666,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _publish(self, req):
         cfg = load_config(self.folder)
-        target = publish_target(cfg)
+        target = publish_target(cfg, self.folder)
         if target == cfg.get('edition') or target in cfg.get('witnesses', []):
             return self._json({'ok': False, 'errors': ['publishTo must not be the edition or a witness file']}, 400)
         try:
@@ -676,8 +762,9 @@ class Handler(SimpleHTTPRequestHandler):
         written = self._store_alignments(cfg, aligns)
         return self._json({'ok': True, 'written': written, **self._commit(written, message or 'Alignment files (generated)')})
 
-    def _commit(self, written, msg, folder=None):
-        """Commit the files just written. Returns the fields for the answer to the page:
+    def _commit(self, written, msg, folder=None, gone=()):
+        """Commit the files just written (and `gone`: paths already taken out of git, e.g. by git mv).
+        Returns the fields for the answer to the page:
         {'commit': hash}; {'commit': None} where there is no git or nothing changed; or
         {'commit': None, 'commitError': why} where git refused, so the page can say that the
         save is not in git's history."""
@@ -691,10 +778,10 @@ class Handler(SimpleHTTPRequestHandler):
         r = git(folder, 'add', '--', *written)
         if r is None or r.returncode != 0:
             return self._commit_failed(r)
-        staged = git(folder, 'diff', '--cached', '--quiet', '--', *written)
+        staged = git(folder, 'diff', '--cached', '--quiet', '--', *written, *gone)
         if staged is not None and staged.returncode == 0:
             return {'commit': None}         # the files are as in the last commit: nothing to record
-        r = git(folder, *ident, 'commit', '-m', msg.strip(), '--', *written)
+        r = git(folder, *ident, 'commit', '-m', msg.strip(), '--', *written, *gone)
         if r is None or r.returncode != 0:
             return self._commit_failed(r)
         h = git(folder, 'rev-parse', '--short', 'HEAD')

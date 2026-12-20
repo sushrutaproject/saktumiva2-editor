@@ -63,11 +63,11 @@ such as *Editing Sanskrit texts with Saktumiva*. Each video covers one or two pa
 
 | SHOW | SAY |
 |---|---|
-| Copy the vulgate witness file; rename it `provisional-edition_ch1_new.xml` | The edition file is your text. The easiest start is a copy of your best witness. Its name should contain "edition", and it ends in `_new`: this is the working copy. |
+| Copy the vulgate witness file; rename it `provisional-edition_ch1_working.xml` | The edition file is your text. The easiest start is a copy of your best witness. Its name should contain "edition", and it ends in `_working`: this is the working copy. |
 | Edit the header: title, `<idno type="siglum">Ed</idno>`; delete the msDesc | Give it its own title and siglum, and take out the manuscript description. |
 | Delete `<pb/>`, `<lb/>`, `<subst>` …; leave clean `<lg>`/`<l>` | Remove the manuscript's own markup, so that what's left is plain edited text. |
 | Highlight ids in the edition and in a witness | Keep the ids exactly as they are in the witnesses. |
-| The working-file/published-file diagram | Now an important distinction. The `_new` file is your working file: your text and notes, no apparatus. You edit this one. Publish makes the other file, without `_new`: the same text with the full apparatus. That's the one readers see. |
+| The working-file/published-file diagram | Now an important distinction. The `_working` file is your working file: your text and notes, no apparatus. You edit this one. Publish makes the other file, without `_working`: the same text with the full apparatus. That's the one readers see. |
 | Open a published file; scroll to the `<standOff type="apparatus">` | Never edit the published file by hand: the next Publish replaces it. Fix the working file and publish again. |
 | GitHub Desktop: commit the new edition file | And commit. |
 
@@ -94,7 +94,7 @@ such as *Editing Sanskrit texts with Saktumiva*. Each video covers one or two pa
 |---|---|
 | The chooser: *Recently opened* empty; **Open a folder → Browse…**, find the repository, **Use this folder** | The first screen is the project chooser. Open your repository's folder. |
 | The list of sections (chapter1) | The editor finds the sections in it. |
-| The setup screen: Edition, Witnesses, Publish to | The first time you open a section, it proposes which file is the edition and which are the witnesses. Check it. Here I set *Publish to* to the name without `_new`. |
+| The setup screen: Edition, Witnesses, Publish to | The first time you open a section, it proposes which file is the edition and which are the witnesses. Check it. *Publish to* can stay empty: Publish then writes the name without `_working`. |
 | **Create editor.config.json and open** | Confirm, and the choice is saved in the section folder as editor.config.json. Commit that too. |
 | The editing screen; Saktumiva collates the first passage | And here's the editing screen. The first time you look at a passage, Saktumiva collates it. |
 | Press [ and ] (the ☰ buttons); A+; drag a witness by ⠿ | Hide the passage list or the witnesses when you need room, make the text bigger, and drag the witnesses into the order you like. The editor remembers all of this. |

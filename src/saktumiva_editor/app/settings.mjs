@@ -1,5 +1,6 @@
 // The Settings dialog (files, collation settings, tags to ignore) and History.
 import { $, S, apiFetch, h, showInfo, store } from './core.mjs';
+import { renameWorkingFile } from './main.mjs';
 import { conflictMessages, filterCatalogue, settingsToConfig } from './collate.mjs';
 import saktumivaIgnoreTags from './saktumiva/lib/tagfilters.mjs';
 import { TEI_NS } from './teiutil.mjs';
@@ -11,7 +12,8 @@ const TOK = {grapheme: 'Eḻuttu (without conjuncts)', aksara: 'Akṣara (conjun
 function filesTable() {
   const rows = [
     ['Section folder', S.section],
-    ['Edition (saved to)', S.editionFile],
+    ['Edition (saved to)', S.renameTo ? h('span', {}, S.editionFile + ' ',
+      h('button', {type: 'button', id: 'btn-rename-working', onclick: () => { $('#info-dialog').close(); renameWorkingFile(true); }}, `Rename to ${S.renameTo}…`)) : S.editionFile],
     ['Witnesses', S.witnesses.map(w => `${w.siglum}: ${w.file}`).join('\n')],
     ['Not loaded', S.badFiles.length ? S.badFiles.map(b => `${b.file}: ${b.error}`).join('\n') : 'none'],
     ['Existing problems in the edition', S.baseProblems.size ? [...S.baseProblems].join('\n') : 'none found'],

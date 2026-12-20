@@ -196,3 +196,83 @@ def test_xelatex_is_run_without_shell_commands(monkeypatch):
     pdf, reason = pdfexport.typeset('x', '\\documentclass{article}\\begin{document}x\\end{document}', exe='xelatex')
     assert pdf is None and 'could not be started' in reason
     assert calls and '-no-shell-escape' in calls[0] and '-shell-escape' not in calls[0]
+
+
+# ---------------------------------------------------------------- is there TeX on this computer?
+def test_xelatex_places_on_each_system(tmp_path):
+    """XeLaTeX is looked for where TeX Live, MiKTeX and MacTeX put it, for a program started without them on
+    its PATH (a Mac app opened from the Finder, say)."""
+    win = pdfexport.xelatex_places(env={'SystemDrive': 'C:', 'LOCALAPPDATA': r'C:\Users\d\AppData\Local',
+                                        'ProgramFiles': r'C:\Program Files'}, home=tmp_path, platform='win32')
+    assert r'C:\Users\d\AppData\Local\Programs\MiKTeX\miktex\bin\x64\xelatex.exe' in win
+    assert r'C:\Program Files\MiKTeX\miktex\bin\x64\xelatex.exe' in win
+    assert all(p.endswith('xelatex.exe') for p in win)
+    mac = pdfexport.xelatex_places(env={}, home=tmp_path, platform='darwin')
+    assert mac[0] == '/Library/TeX/texbin/xelatex' and '/opt/homebrew/bin/xelatex' in mac
+    # a TeX Live of one's own (~/texlive/YEAR): the newest year first
+    for year in ('2025', '2026'):
+        exe = tmp_path / 'texlive' / year / 'bin' / 'x86_64-linux' / 'xelatex'
+        exe.parent.mkdir(parents=True)
+        exe.write_text('')
+    linux = pdfexport.xelatex_places(env={}, home=tmp_path, platform='linux')
+    mine = [p for p in linux if p.startswith(str(tmp_path))]
+    assert [p.split('texlive')[1][1:5] for p in mine] == ['2026', '2025']
+    assert '/Library/TeX/texbin/xelatex' not in linux and '/usr/bin/xelatex' in linux
+
+
+def test_xelatex_is_found_off_the_path(tmp_path, monkeypatch):
+    exe = tmp_path / 'xelatex'
+    exe.write_text('')
+    monkeypatch.setattr(pdfexport.shutil, 'which', lambda name: None)
+    monkeypatch.setattr(pdfexport, 'xelatex_places', lambda: [str(tmp_path / 'nothing'), str(exe)])
+    assert pdfexport.find_xelatex() == str(exe)
+    monkeypatch.setattr(pdfexport, 'xelatex_places', lambda: [str(tmp_path / 'nothing')])
+    assert pdfexport.find_xelatex() is None
+
+
+class Done:
+    def __init__(self, code, out=b''):
+        self.returncode, self.stdout = code, out
+
+
+def test_tex_status(monkeypatch):
+    monkeypatch.setattr(pdfexport, 'find_xelatex', lambda: None)
+    assert pdfexport.tex_status() == {'xelatex': False, 'reason': 'XeLaTeX was not found on this computer.'}
+    monkeypatch.setattr(pdfexport, 'find_xelatex', lambda: '/tex/xelatex')
+    calls = []
+
+    def answers(cmd, **kw):
+        calls.append(cmd)
+        return Done(0, b'XeTeX 3.141592653-2.6-0.999998 (TeX Live 2026)\nkpathsea version 6.4.2\n')
+    monkeypatch.setattr(pdfexport.subprocess, 'run', answers)
+    st = pdfexport.tex_status()
+    assert st == {'xelatex': True, 'path': '/tex/xelatex', 'version': 'XeTeX 3.141592653-2.6-0.999998 (TeX Live 2026)'}
+    assert calls == [['/tex/xelatex', '--version']]          # only asked for its version: nothing is typeset
+
+    # found, but it does not work: no PDF either
+    monkeypatch.setattr(pdfexport.subprocess, 'run', lambda cmd, **kw: Done(1))
+    assert pdfexport.tex_status()['xelatex'] is False
+
+    def broken(cmd, **kw):
+        raise OSError('Exec format error')
+    monkeypatch.setattr(pdfexport.subprocess, 'run', broken)
+    st = pdfexport.tex_status()
+    assert st['xelatex'] is False and 'could not be started' in st['reason']
+
+    def hangs(cmd, **kw):
+        raise pdfexport.subprocess.TimeoutExpired(cmd, kw.get('timeout'))
+    monkeypatch.setattr(pdfexport.subprocess, 'run', hangs)
+    assert 'did not answer' in pdfexport.tex_status()['reason']
+
+
+def test_the_page_asks_whether_there_is_tex(server, monkeypatch):
+    monkeypatch.setattr(pdfexport, 'find_xelatex', lambda: None)
+    st, r = server.get('/api/tex')
+    assert st == 200 and r['xelatex'] is False
+    monkeypatch.setattr(pdfexport, 'find_xelatex', lambda: '/tex/xelatex')
+    monkeypatch.setattr(pdfexport.subprocess, 'run', lambda cmd, **kw: Done(0, b'XeTeX 3.14\n'))
+    st, r = server.get('/api/tex')
+    assert st == 200 and r['xelatex'] is True and r['version'] == 'XeTeX 3.14'
+    # asked from another website, it is refused like the rest of the API
+    st, _ = server.get('/api/tex', headers={'Sec-Fetch-Site': 'cross-site'})
+    assert st == 403

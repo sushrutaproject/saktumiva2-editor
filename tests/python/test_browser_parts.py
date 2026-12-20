@@ -86,6 +86,41 @@ def test_data_export_dialogs_open_and_nexus_is_made_for_a_passage(page, errors):
     assert errors == []
 
 
+def tex_answer(page, there):
+    """The server's answer to "is there TeX on this computer?", whatever this computer has."""
+    page.unroute('**/api/tex')
+    page.route('**/api/tex', lambda route: route.fulfill(
+        json={'xelatex': True, 'path': '/tex/xelatex', 'version': 'XeTeX'} if there else
+             {'xelatex': False, 'reason': 'XeLaTeX was not found on this computer.'}))
+
+
+def test_without_tex_make_pdf_is_greyed_out(page, errors):
+    open_passage(page, 'SS.3.1.1')
+    go, note = page.locator('#btn-pdf-go'), page.locator('#pdf-notex')
+    tex_answer(page, False)
+    file_menu(page, '#btn-export-pdf')                    # the dialog asks again each time it opens
+    page.locator('#pdf-dialog[open]').wait_for()
+    note.wait_for(state='visible')
+    assert 'TeX installation required' in note.inner_text() and 'LaTeX source' in note.inner_text()
+    assert go.get_attribute('aria-disabled') == 'true' and go.get_attribute('title') == 'TeX installation required'
+    assert float(go.evaluate('b => getComputedStyle(b).opacity')) < 1          # greyed out
+    assert page.locator('#btn-pdf-source').is_enabled()                       # the LaTeX source can still be saved
+    assert 'TeX installation required' in page.locator('#btn-export-pdf').get_attribute('title')
+    go.click(force=True)                                                      # a click does nothing
+    page.wait_for_timeout(300)
+    assert page.locator('#pdf-progress').is_hidden() and page.locator('#pdf-status').inner_text() == ''
+    page.locator('#btn-pdf-cancel').click()
+    # TeX installed meanwhile: found when the dialog opens again
+    tex_answer(page, True)
+    file_menu(page, '#btn-export-pdf')
+    page.locator('#pdf-dialog[open]').wait_for()
+    note.wait_for(state='hidden')
+    assert go.get_attribute('aria-disabled') is None and not go.get_attribute('title')
+    assert 'TeX installation required' not in (page.locator('#btn-export-pdf').get_attribute('title') or '')
+    page.locator('#btn-pdf-cancel').click()
+    assert errors == []
+
+
 def test_publish_opens_and_refuses_while_there_are_unsaved_changes(page, errors):
     file_menu(page, '#btn-publish')
     page.locator('#publish-dialog[open]').wait_for()

@@ -160,8 +160,9 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
   with the editor, and the dialog offers Sanskrit 2020 and Tiro Devanagari Sanskrit as well, if they are
   installed on your computer. The Roman font (headings, sigla, notes) is TeX Gyre Pagella; the dialog also offers
   TeX Gyre Termes, Bonum, Schola, Heros and Adventor, Libertinus Serif and Junicode, which are part of TeX Live,
-  and [Brill](https://brill.com/page/510271), if it is installed on your computer. Without TeX, or
-  with the button **LaTeX source**, you get a zip file with the LaTeX file and everything it needs, to typeset
+  and [Brill](https://brill.com/page/510271), if it is installed on your computer. Where the editor finds
+  no TeX installation, the dialog says so and **Make PDF** is greyed out ("TeX installation required"); with the
+  button **LaTeX source**, which works without TeX, you get a zip file with the LaTeX file and everything it needs, to typeset
   elsewhere, e.g. on [Overleaf](https://www.overleaf.com) (New Project → Upload Project, then Menu → Compiler →
   XeLaTeX). Under **Page** you can choose the paper size, the text area and the font sizes of the text and the
   apparatus; left empty, they are those of the book (155 × 235 mm, text area 95 × 185 mm, text 17.28 pt,

@@ -6,7 +6,9 @@ becomes LaTeX for pdf/saktumiva-edition.sty, and XeLaTeX is run on it if it is i
 The text stays in IAST in the .tex file; the font mapping RomDev makes it Devanagari.
 """
 
+import glob
 import io
+import os
 import re
 import shutil
 import subprocess
@@ -14,7 +16,7 @@ import sys
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 TEI = '{http://www.tei-c.org/ns/1.0}'
 XID = '{http://www.w3.org/XML/1998/namespace}id'
@@ -430,14 +432,54 @@ def to_latex(xml, opts=None):
 
 
 # ---------------------------------------------------------------- typesetting
+def xelatex_places(env=None, home=None, platform=None):
+    """Where TeX Live and MiKTeX put xelatex, for a program started without them on its PATH (a Mac
+    app opened from the Finder, say): the newest TeX Live year first."""
+    env = os.environ if env is None else env
+    home = Path.home() if home is None else Path(home)
+    platform = platform or sys.platform
+    newest = lambda pattern: sorted(glob.glob(str(pattern)), reverse=True)
+    if platform == 'win32':
+        W = PureWindowsPath
+        places = newest(W(env.get('SystemDrive', 'C:') + '\\', 'texlive', '*', 'bin', '*', 'xelatex.exe'))
+        for base, sub in ((env.get('LOCALAPPDATA'), ('Programs', 'MiKTeX')), (env.get('ProgramFiles'), ('MiKTeX',)),
+                          (env.get('ProgramFiles(x86)'), ('MiKTeX',))):
+            if base:
+                places += [str(W(base, *sub, 'miktex', 'bin', 'x64', 'xelatex.exe')), str(W(base, *sub, 'miktex', 'bin', 'xelatex.exe'))]
+        return places
+    places = ['/Library/TeX/texbin/xelatex'] if platform == 'darwin' else []
+    places += newest('/usr/local/texlive/*/bin/*/xelatex') + newest(home / 'texlive' / '*' / 'bin' / '*' / 'xelatex')
+    return places + ['/usr/local/bin/xelatex', '/opt/homebrew/bin/xelatex', '/usr/bin/xelatex']
+
+
 def find_xelatex():
     exe = shutil.which('xelatex')
     if exe:
         return exe
-    for p in ('/Library/TeX/texbin/xelatex', '/usr/local/bin/xelatex', '/opt/homebrew/bin/xelatex'):
-        if Path(p).exists():
+    for p in xelatex_places():
+        if Path(p).is_file():
             return p
     return None
+
+
+def tex_status(timeout=30):
+    """Whether this computer can make the PDF: {'xelatex': True, 'path': …, 'version': …} where XeLaTeX
+    is found and answers, or {'xelatex': False, 'reason': …}. Asked each time the PDF dialog opens, so
+    that TeX installed (or removed) while the editor runs is noticed."""
+    exe = find_xelatex()
+    if not exe:
+        return {'xelatex': False, 'reason': 'XeLaTeX was not found on this computer.'}
+    flags = {'creationflags': subprocess.CREATE_NO_WINDOW} if sys.platform == 'win32' else {}
+    try:
+        r = subprocess.run([exe, '--version'], capture_output=True, timeout=timeout, **flags)
+    except subprocess.TimeoutExpired:
+        return {'xelatex': False, 'path': exe, 'reason': f'XeLaTeX ({exe}) did not answer.'}
+    except OSError as e:
+        return {'xelatex': False, 'path': exe, 'reason': f'XeLaTeX ({exe}) could not be started: {e}'}
+    if r.returncode != 0:
+        return {'xelatex': False, 'path': exe, 'reason': f'XeLaTeX ({exe}) does not work.'}
+    first = (r.stdout.decode('utf-8', 'replace').strip().splitlines() or [''])[0]
+    return {'xelatex': True, 'path': exe, 'version': first}
 
 
 def font_missing(reason):

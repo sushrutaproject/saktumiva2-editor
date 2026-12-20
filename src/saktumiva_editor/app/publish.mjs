@@ -7,6 +7,26 @@ import { alignFileText, commitNote, getResult, updateStatus } from './main.mjs';
 // The edition file plus a Saktumiva apparatus (<standOff type="apparatus">) for every passage,
 // written to a separate file so that the working file holds only what you wrote.
 let pub = null;
+// Whether the section's XML files are in a git repository with a GitHub remote ({github, repo, reason} from
+// the server; null where that is not known). Publish needs one: the published edition goes on the web from
+// GitHub. Without it "Publish" in the dialog is greyed out with "GitHub repository required" as its tooltip,
+// and the dialog says why. Asked when the editor starts and each time the dialog opens.
+let gh = null;
+const MENU_TITLE = $('#btn-publish').title;
+function showGitHub(info) {
+  gh = info && typeof info.github === 'boolean' ? info : null;
+  const none = gh?.github === false, go = $('#btn-pub-start');
+  if (none) go.setAttribute('aria-disabled', 'true'); else go.removeAttribute('aria-disabled');
+  go.title = none ? 'GitHub repository required' : '';
+  $('#pub-nogithub').hidden = !none;
+  $('#pub-nogithub-why').textContent = none ? (gh.reason || '') : '';
+  $('#btn-publish').title = none ? 'GitHub repository required: the XML files must be in a repository on GitHub to publish' : MENU_TITLE;
+}
+async function checkGitHub() {
+  try { showGitHub(await (await apiFetch('/api/github', {cache: 'no-store'})).json()); }
+  catch { showGitHub(null); }     // not known: Publish is left as it is
+  return gh;
+}
 function openPublish() {
   if (S.mode !== 'read') { toast('Finish or cancel the current edit first.', true); return; }
   if (S.log.length) { toast('Save your changes first; publishing uses the saved edition.', true, 6000); return; }
@@ -18,9 +38,11 @@ function openPublish() {
   $('#pub-progress').value = 0; $('#pub-status').textContent = ''; $('#pub-result').replaceChildren();
   $('#btn-pub-start').hidden = false; $('#btn-pub-close').hidden = true; $('#btn-pub-cancel').hidden = false; $('#btn-pub-cancel').textContent = 'Cancel';
   $('#publish-dialog').showModal();
+  checkGitHub();
 }
 
 async function runPublish() {
+  if (gh?.github === false) return;       // greyed out: nothing
   pub = {cancel: false};
   S.mode = 'publish'; updateStatus();
   $('#btn-pub-start').hidden = true;
@@ -134,3 +156,4 @@ $('#btn-pub-start').addEventListener('click', runPublish);
 $('#btn-pub-cancel').addEventListener('click', () => { if (pub && S.mode === 'publish') { pub.cancel = true; $('#btn-pub-cancel').textContent = 'Stopping…'; } else $('#publish-dialog').close(); });
 $('#btn-pub-close').addEventListener('click', () => $('#publish-dialog').close());
 $('#publish-dialog').addEventListener('cancel', e => { if (S.mode === 'publish') e.preventDefault(); });
+checkGitHub();

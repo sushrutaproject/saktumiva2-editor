@@ -364,3 +364,51 @@ def test_a_version_that_cannot_be_saved_can_be_kept_as_a_copy(server, rasendra):
     assert st == 200 and r2['copy'] != r['copy']
     assert server.post('/api/save-copy', {'file': ed, 'content': '<TEI><open></TEI>'}, headers=hdr)[0] == 422
     assert server.post('/api/save-copy', {'file': '../x.xml', 'content': mine}, headers=hdr)[0] == 400
+
+
+# ------------------------------------------------------------------ Publish needs a GitHub repository
+
+def test_github_remotes_are_recognized_in_every_form():
+    from saktumiva_editor.server import github_repo
+    for url in ['https://github.com/sushrutaproject1/Sushrutasamhita_Saktumiva2.git',
+                'https://github.com/sushrutaproject1/Sushrutasamhita_Saktumiva2',
+                'https://github.com/sushrutaproject1/Sushrutasamhita_Saktumiva2/',
+                'git@github.com:sushrutaproject1/Sushrutasamhita_Saktumiva2.git',
+                'ssh://git@github.com/sushrutaproject1/Sushrutasamhita_Saktumiva2.git',
+                'https://someone:ghp_secret@github.com/sushrutaproject1/Sushrutasamhita_Saktumiva2.git',
+                'HTTPS://GitHub.com/sushrutaproject1/Sushrutasamhita_Saktumiva2']:
+        assert github_repo(url).lower() == 'sushrutaproject1/sushrutasamhita_saktumiva2', url
+    for url in ['https://gitlab.com/a/b.git', 'git@gitlab.com:a/b.git', '/home/me/repos/b.git', '../b',
+                'https://github.com.example.org/a/b', 'https://notgithub.com/a/b', 'https://github.com/a', '']:
+        assert github_repo(url) is None, url
+
+
+def test_publish_asks_whether_the_files_are_in_a_github_repository(server, tmp_path, sushruta):
+    from saktumiva_editor.server import github_status
+    st, r = server.get('/api/github')
+    assert st == 200 and r['github'] is False             # nothing open yet
+    section = sushruta / '03-su.sa'
+    server.post('/api/open', {'folder': str(section)})
+    st, r = server.get('/api/github')
+    assert st == 200 and r['github'] is False and 'no remote' in r['reason']
+    remote = lambda *a: subprocess.run(['git', 'remote', *a], cwd=sushruta, check=True)
+    remote('add', 'backup', '/somewhere/else.git')
+    st, r = server.get('/api/github')
+    assert r['github'] is False and 'no remote on GitHub' in r['reason']
+    remote('add', 'origin', 'https://user:ghp_token@github.com/sushrutaproject1/Sushrutasamhita_Saktumiva2.git')
+    st, r = server.get('/api/github')                     # found when the dialog asks again
+    assert r == {'github': True, 'repo': 'sushrutaproject1/Sushrutasamhita_Saktumiva2', 'remote': 'origin'}
+    assert 'ghp_token' not in json.dumps(r)
+    # a folder that is not in a git repository at all
+    loose = tmp_path / 'loose'
+    loose.mkdir()
+    assert 'not in a git repository' in github_status(loose)['reason']
+    # asked from another website, it is refused like the rest of the API
+    st, _ = server.get('/api/github', headers={'Sec-Fetch-Site': 'cross-site'})
+    assert st == 403
+
+
+def test_without_git_publish_says_so(tmp_path, monkeypatch):
+    from saktumiva_editor import server as srv
+    monkeypatch.setattr(srv, 'git', lambda folder, *args, **kw: None)
+    assert srv.github_status(tmp_path) == {'github': False, 'reason': 'git was not found on this computer.'}

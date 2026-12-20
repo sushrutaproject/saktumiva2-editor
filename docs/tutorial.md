@@ -468,6 +468,10 @@ some minutes the first time for a long section, and is quick afterwards. At the 
 that have no apparatus (for example, passages that no witness contains). The published file and the updated alignment
 files are committed together.
 
+Publish needs the repository of part 2: if the section's files are not in a git repository connected to GitHub, the
+dialog says so and its **Publish** button is greyed out ("GitHub repository required"). Set up the repository, then
+open the dialog again.
+
 ### Check
 
 Look at the published file before you push it: open it in your XML editor, or look at the diff in GitHub Desktop

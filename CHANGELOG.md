@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.0 (20 December 2026)
 
 * **The working file is now called …_working.xml**: the file you edit used to end in `_new`, beside the published
   file with the plain name, which did not say which was which. Working files are now named `…_working.xml`

@@ -207,7 +207,12 @@ dialog textarea { font: 15px/1.5 var(--serif); }
 .al-line .sh { position: absolute; top: 50%; transform: translateY(-50%); font: 13px var(--sans); padding: 0 4px; line-height: 1.3; display: none; z-index: 2; }
 .al-line .sh.l { left: -9px; } .al-line .sh.r { right: -2px; }
 .al-line td:hover .sh { display: block; }
+.al-line td.marked .sh { display: block; }
 .al-line .tokb { display: inline-block; }
+.al-line .wtok { cursor: pointer; border-radius: 3px; }
+.al-line .wtok:hover, .al-line .wtok.mark { box-shadow: inset 0 -2px 0 var(--accent); }
+/* what ‹ or › would move, while the pointer is on it */
+.al-line td.marked:has(.sh.l:hover) .wtok.upto, .al-line td.marked:has(.sh.r:hover) .wtok.from { background: var(--accent); color: var(--bg); }
 .al-line .cut { display: inline-block; width: 7px; margin: 0 -3px; cursor: col-resize; height: 1.2em; vertical-align: middle; position: relative; }
 .al-line .cut:hover::after { content: ""; position: absolute; left: 3px; top: -2px; bottom: -2px; border-left: 2px solid var(--accent); }
 .wit-src { width: 100%; min-height: 160px; font: 12px/1.5 ui-monospace, "DejaVu Sans Mono", monospace; border: 1px solid var(--accent);

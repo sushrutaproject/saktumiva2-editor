@@ -458,6 +458,9 @@ In the editor you can:
   together, with matching ids.
 * **Correct a witness's transcription**: **edit** beside the witness. This is saved at once to the witness file.
 * **Correct the alignment**, when Saktumiva has lined the witnesses up wrongly: **Correct alignment** (or key A).
+  **‹** and **›** beside a witness's text move one syllable into the previous or next column. To move a longer
+  stretch, such as a half-verse that only one witness has, click a syllable in it first: **‹** then moves everything
+  up to and including that syllable, **›** that syllable and everything after it. **Undo** takes the whole move back.
 
 **Undo** (Ctrl+Z) works until you save.
 

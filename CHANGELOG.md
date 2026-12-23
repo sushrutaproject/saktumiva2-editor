@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0 (23 December 2026)
 
 * **Correct alignment: move several syllables at once**: a long stretch of one witness's text that stands in the
   wrong column (a half-verse that the edition lacks, say) no longer has to be moved one syllable at a time. Click a
@@ -8,6 +8,9 @@
   **›** moves it and everything after it into the next one. With the pointer on **‹** or **›** you see what will
   move. It is one step for **Undo**. Without a marked syllable, **‹ ›** move one syllable, as before; clicking the
   marked syllable again, or Esc, takes the mark away.
+* **Saktumiva library updated** (to 3a7b888): where the edition has no text, the apparatus now writes the empty
+  lemma as `<lem wit="#N"/>`, no longer as a `<lem>` holding only a line break. Readings, sigla and alignments are
+  unchanged.
 
 ## 0.16.0 (20 December 2026)
 

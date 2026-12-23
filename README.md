@@ -242,7 +242,7 @@ host name, are refused, so a web page you happen to visit cannot read or change 
 * ~~Splitting or merging passages (new `xml:id`s).~~
 * Carrying hand corrections of an alignment over when the passage's text later changes: the editor
   then warns you, collates afresh, and asks before replacing the corrected file (the old one stays in git).
-* Devanāgarī display.
+* ~~Devanāgarī display.~~
 
 ## Where the editor keeps its own files
 

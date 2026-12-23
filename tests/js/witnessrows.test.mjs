@@ -18,7 +18,8 @@ test('a witness collated as "ac" and "pc" rows is found in the alignment', async
   const res = sec.collator.apparatus('SS.3.4.90cd', alignXML);
   // H has a correction in this passage: two rows, and none called "H"
   assert.deepEqual([...res.rows].sort(), ['A', 'Hac', 'Hpc', 'NE']);
-  assert.deepEqual(res.rowWits.filter(r => r.name.startsWith('H')), [
+  // (the order of the rows follows the guide tree, and is not what is tested here)
+  assert.deepEqual(res.rowWits.filter(r => r.name.startsWith('H')).sort((a, b) => a.name < b.name ? -1 : 1), [
     {name: 'Hac', siglum: 'H', file: FILES.H}, {name: 'Hpc', siglum: 'H', file: FILES.H}]);
   const has = (siglum, file = FILES[siglum]) => collate.alignmentHasWitness(res, {siglum, file});
   assert.ok(has('H'), 'H is in the alignment, as Hac and Hpc');

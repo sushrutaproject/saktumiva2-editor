@@ -35,6 +35,8 @@ def test_toggle_shows_devanagari_and_back_exactly_without_touching_the_tei(page,
     iast, tei = page.evaluate(SHOWN), page.evaluate(TEI)
     caesurae = page.locator('#passage .chip.caesura').count()
     assert caesurae == 2
+    sigla = page.locator('#apparatus .sig').first.inner_text()
+    assert sorted(sigla.split()) == ['A', 'H', 'N']
 
     toggle(page)
     assert page.locator('#btn-script').get_attribute('aria-pressed') == 'true'
@@ -44,7 +46,7 @@ def test_toggle_shows_devanagari_and_back_exactly_without_touching_the_tei(page,
     assert '[cf. 1938 ed. 3.1.15]' in text                      # the English trailer stays as it is
     assert page.locator('#passage .chip.caesura').count() == caesurae   # one pāda per line, as before
     assert page.locator('#apparatus .lem').first.inner_text() == 'भवति'
-    assert page.locator('#apparatus .sig').first.inner_text() == 'H N A'   # sigla stay
+    assert page.locator('#apparatus .sig').first.inner_text() == sigla   # sigla stay
     assert page.locator('.pitem.current .pwords').inner_text().startswith('भवति')
     assert 'गृह्णाति' in page.locator('#witnesses').inner_text()
     assert page.locator('#passage.deva').count() == 1

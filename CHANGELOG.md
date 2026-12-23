@@ -8,9 +8,13 @@
   **›** moves it and everything after it into the next one. With the pointer on **‹** or **›** you see what will
   move. It is one step for **Undo**. Without a marked syllable, **‹ ›** move one syllable, as before; clicking the
   marked syllable again, or Esc, takes the mark away.
-* **Saktumiva library updated** (to 3a7b888): where the edition has no text, the apparatus now writes the empty
-  lemma as `<lem wit="#N"/>`, no longer as a `<lem>` holding only a line break. Readings, sigla and alignments are
-  unchanged.
+* **Saktumiva library updated** (to 21fd931): the distances between witnesses, which decide the order in which they are
+  aligned, are calculated differently. A passage that is collated afresh may therefore list its witnesses in another
+  order, and in some passages the words are divided between the variants differently; the witnesses' text is
+  the same. Stored alignments, corrected by hand or not, are used as they are.
+* Also from Saktumiva: text marked as transposed (`<supplied corresp="#…">` pointing to a `<surplus>`) is collated
+  where it belongs; and where the edition has no text, the apparatus writes the empty lemma as `<lem wit="#N"/>`,
+  no longer as a `<lem>` holding only a line break.
 
 ## 0.16.0 (20 December 2026)
 

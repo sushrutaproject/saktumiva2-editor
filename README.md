@@ -140,7 +140,9 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
 * **Correct alignment** (button above the apparatus, or key A): shows how the witnesses are lined
   up, one column per apparatus entry. **join** merges a column with the next; click between two
   syllables of the edition row to split a column; **‹ ›** move one witness's syllable into the
-  neighbouring column. The apparatus follows as you work. Saving writes `alignments/<passage>.xml`
+  neighbouring column. To move several at once, click a syllable of the witness first: **‹** then moves everything
+  up to it, **›** everything from it on (one step for **Undo**). The apparatus follows as you work.
+  Saving writes `alignments/<passage>.xml`
   (marked in its header as corrected by hand) with a git commit, and the editor uses that file from
   then on. No witness's text can be changed here, and every column keeps some text of the edition.
 * **Layout**: the ☰ button at the far left (or the [ key) hides and shows the passage list, the ☰ button at the far right (or ]) the
@@ -285,7 +287,7 @@ The regression tests run the editor's collation and apparatus code, with the pin
 (`tests/fixtures`: the Suśrutasaṃhitā Śārīrasthāna and Rasendramaṅgala chapter 1) and compare the alignments,
 apparatus and published `<standOff>` with the stored results in `tests/golden`. `stemma.test.mjs` tests the Stemma view
 on the NeXML of SplitsTree6, Saktumiva and Bio::Phylo (`tests/fixtures/stemma` and the Rasendramaṅgala fixture);
-`nexus.test.mjs` the NEXUS export (`tests/fixtures/nexus`), `multi.test.mjs` choosing several passages (`app/multi.mjs`), `avagraha.test.mjs` “remove avagrahas” overriding “avagrahas to short a”, `restructure.test.mjs` merging and splitting passages (`app/restructure.mjs`). They also check that the patch
+`nexus.test.mjs` the NEXUS export (`tests/fixtures/nexus`), `multi.test.mjs` choosing several passages (`app/multi.mjs`), `aligner.test.mjs` moving syllables in Correct alignment (`app/aligner.mjs`), `avagraha.test.mjs` “remove avagrahas” overriding “avagrahas to short a”, `restructure.test.mjs` merging and splitting passages (`app/restructure.mjs`). They also check that the patch
 still fits and still matters (switching script notes off must change the apparatus of certain passages).
 
 ### Updating Saktumiva

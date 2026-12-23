@@ -82,19 +82,25 @@ export class AlignMatrix {
     this.groups.splice(g, 1, grp.slice(0, k), grp.slice(k)); this._tidy(); return true;
   }
 
-  // move one witness's last syllable of group g into group g+1 (dir = +1), or its first syllable into g-1 (dir = -1)
-  shift(s, g, dir) {
+  // the cells of group g in which witness s has something, in order: what shift() counts
+  filled(s, g) { return this.groups[g].filter(c => c.cells[s].text !== '' || c.cells[s].inner); }
+
+  // move one witness's last `count` syllables of group g into group g+1 (dir = +1), or its first `count` into g-1 (dir = -1)
+  shift(s, g, dir, count = 1) {
     const grp = this.groups[g], other = this.groups[g + dir];
     if (!grp || !other) return false;
-    const filled = grp.filter(c => c.cells[s].text !== '' || c.cells[s].inner);
-    if (!filled.length) return false;
-    const src = dir > 0 ? filled[filled.length - 1] : filled[0];
+    const filled = this.filled(s, g);
+    if (count < 1 || count > filled.length) return false;
+    const run = dir > 0 ? filled.slice(-count) : filled.slice(0, count);
     const blank = () => { const c = {id: ++colSeq, n: -1, cells: {}}; for (const r of this.rows) c.cells[r] = {inner: '', text: '', lemma: null}; return c; };
-    // the cell lands in a new column at the near edge of the neighbouring group
-    const dst = blank();
-    if (dir > 0) other.unshift(dst); else other.push(dst);
-    dst.cells[s] = src.cells[s];
-    src.cells[s] = {inner: '', text: '', lemma: null};
+    // the cells land in new columns at the near edge of the neighbouring group, in their own order
+    const moved = run.map(src => {
+      const dst = blank();
+      dst.cells[s] = src.cells[s];
+      src.cells[s] = {inner: '', text: '', lemma: null};
+      return dst;
+    });
+    if (dir > 0) other.unshift(...moved); else other.push(...moved);
     this._tidy();
     return true;
   }

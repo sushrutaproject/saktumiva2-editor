@@ -1573,7 +1573,7 @@ makeResizable($('#image-panel'), rememberImageBox);
 addEventListener('resize', () => { if (imageFloating()) placeBox($('#image-panel'), fitBox(boxOf($('#image-panel')), innerWidth, innerHeight)); });
 
 // ================================================================ correcting the alignment
-let AL = null;   // {id, m: AlignMatrix, hist: [], base}
+let AL = null;   // {id, m: AlignMatrix, hist: [], base, mark: {s, g, k} | null (the marked syllable of a witness)}
 function startAligner() {
   if (S.mode !== 'read') return;
   if (isMulti()) { needOne(); return; }
@@ -1583,7 +1583,7 @@ function startAligner() {
   let m;
   try { m = new AlignMatrix(r.res.alignXML, S.collator.siglum); } catch (e) { toast('Cannot read this alignment: ' + e.message, true); return; }
   S.mode = 'align';
-  AL = {id, m, hist: [], base: S.collator.siglum};
+  AL = {id, m, hist: [], base: S.collator.siglum, mark: null};
   $('#aligner').hidden = false;
   $('#reading-tools').style.visibility = 'hidden';
   $('#btn-align').disabled = true;
@@ -1602,7 +1602,34 @@ function alApply(fn) {
   renderAligner();
 }
 
+// Mark the k-th syllable of witness s in column g: ‹ then moves everything up to it, › everything from it on.
+// The same syllable again, or no argument, takes the mark away.
+function alMark(s = null, g = 0, k = 0) {
+  const old = AL.mark;
+  AL.mark = s === null || (old && old.s === s && old.g === g && old.k === k) ? null : {s, g, k};
+  for (const td of document.querySelectorAll('#al-table td[data-s]')) {
+    const on = AL.mark && td.dataset.s === AL.mark.s && Number(td.dataset.g) === AL.mark.g;
+    td.classList.toggle('marked', !!on);
+    td.querySelectorAll('.wtok').forEach((t, i) => {
+      t.classList.toggle('mark', !!on && i === AL.mark.k);
+      t.classList.toggle('upto', !!on && i <= AL.mark.k);
+      t.classList.toggle('from', !!on && i >= AL.mark.k);
+    });
+    for (const b of td.querySelectorAll('.sh')) b.title = shiftTitle(td.dataset.s, Number(b.dataset.dir), !!on);
+  }
+}
+const shiftTitle = (s, dir, marked) => dir < 0
+  ? `Move ${s}'s ${marked ? 'syllables up to and including the marked one' : 'first syllable here'} into the previous column`
+  : `Move ${s}'s ${marked ? 'syllables from the marked one on' : 'last syllable here'} into the next column`;
+// how many syllables ‹ or › moves: one, or the run that the mark sets off
+function shiftCount(s, g, dir) {
+  const k = AL.mark;
+  if (!k || k.s !== s || k.g !== g) return 1;
+  return dir < 0 ? k.k + 1 : AL.m.filled(s, g).length - k.k;
+}
+
 function renderAligner() {
+  AL.mark = null;
   const m = AL.m, base = AL.base;
   const rows = [base, ...m.rows.filter(s => s !== base)].filter(s => m.rows.includes(s));
   // break the columns into lines of about 60 characters of the first row
@@ -1620,7 +1647,7 @@ function renderAligner() {
     h('tbody', {}, ...rows.map(s => h('tr', {class: s === base ? 'base' : ''}, h('th', {class: 'sig'}, s),
       ...idx.map(g => {
         const text = m.cellText(s, g);
-        const td = h('td', {class: text.trim() ? '' : 'empty'});
+        const td = h('td', {class: text.trim() ? '' : 'empty', ...(s === base ? {} : {'data-s': s, 'data-g': g})});
         if (s === base) {
           // syllables, with cut points where the column may be split
           const cuts = new Set(m.cutPoints(g));
@@ -1629,10 +1656,13 @@ function renderAligner() {
             if (t) td.append(h('span', {class: 'tokb'}, t));
           });
           if (!text.trim()) td.append('–');
-        } else td.append(text.trim() ? text : '–');
+        } else if (text.trim()) {
+          m.filled(s, g).forEach((c, k) => td.append(h('span', {class: 'wtok', 'data-op': 'mark', 'data-s': s, 'data-g': g, 'data-k': k,
+            title: 'Click to mark: ‹ then moves everything up to here, › everything from here on'}, c.cells[s].text)));
+        } else td.append('–');
         if (text.trim()) {
-          if (g > 0) td.append(h('button', {class: 'sh l', 'data-op': 'shift', 'data-s': s, 'data-g': g, 'data-dir': -1, title: `Move ${s}'s first syllable here into the previous column`}, '‹'));
-          if (g < last) td.append(h('button', {class: 'sh r', 'data-op': 'shift', 'data-s': s, 'data-g': g, 'data-dir': 1, title: `Move ${s}'s last syllable here into the next column`}, '›'));
+          if (g > 0) td.append(h('button', {class: 'sh l', 'data-op': 'shift', 'data-s': s, 'data-g': g, 'data-dir': -1, title: shiftTitle(s, -1, false)}, '‹'));
+          if (g < last) td.append(h('button', {class: 'sh r', 'data-op': 'shift', 'data-s': s, 'data-g': g, 'data-dir': 1, title: shiftTitle(s, 1, false)}, '›'));
         }
         return td;
       }))))));
@@ -1653,7 +1683,11 @@ $('#al-table').addEventListener('click', e => {
   const g = Number(b.dataset.g);
   if (b.dataset.op === 'merge') alApply(() => AL.m.merge(g));
   else if (b.dataset.op === 'split') alApply(() => AL.m.split(g, Number(b.dataset.k)));
-  else if (b.dataset.op === 'shift') alApply(() => AL.m.shift(b.dataset.s, g, Number(b.dataset.dir)));
+  else if (b.dataset.op === 'mark') alMark(b.dataset.s, g, Number(b.dataset.k));
+  else if (b.dataset.op === 'shift') {
+    const s = b.dataset.s, dir = Number(b.dataset.dir);
+    alApply(() => AL.m.shift(s, g, dir, shiftCount(s, g, dir)));
+  }
 });
 $('#btn-al-undo').addEventListener('click', () => { if (AL?.hist.length) { AL.m.restore(AL.hist.pop()); renderAligner(); } });
 $('#btn-al-cancel').addEventListener('click', () => endAligner());
@@ -2316,7 +2350,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (S.mode === 'edit') finishEdit(true); else if (S.mode === 'source') applySource(); else save(); return; }
   if (e.key === 'Escape' && S.mode === 'edit') { finishEdit(false); return; }
   if (e.key === 'Escape' && S.mode === 'source') { endEdit(); return; }
-  if (e.key === 'Escape' && S.mode === 'align') { endAligner(); return; }
+  if (e.key === 'Escape' && S.mode === 'align') { if (AL?.mark) alMark(); else endAligner(); return; }
   if (e.key === 'Escape' && S.mode === 'read' && isMulti() && !inField) { openPassage(S.current); return; }
   if (S.mode === 'edit' && e.key === 'Enter') { e.preventDefault(); if (e.ctrlKey || e.metaKey) finishEdit(true); return; }
   if (inField) return;

@@ -132,3 +132,49 @@ def test_a_corrected_alignment_is_used_again_when_a_witness_has_scribal_correcti
     assert 'no longer fits' not in page.locator('#apparatus').inner_text()
     assert page.locator('#apparatus .app').all_inner_texts() == entries
     assert page.evaluate('id => window.__editor.S.results.get(id).res.source', pid) == 'file'
+
+
+def test_a_run_of_syllables_is_moved_in_one_step(page):
+    """In Correct alignment, a click on a witness's syllable marks it; ‹ then moves everything up to it and › everything
+    from it on, as one change, which Undo takes back whole."""
+    open_passage(page, 'SS.3.4.96')
+    page.locator('#btn-align').click()
+    page.wait_for_selector('#al-table .wtok')
+    cells = """() => { const {m} = window.__editor.AL; return Object.fromEntries(m.rows.map(s => [s, m.groups.map((_, g) => m.cellText(s, g))])); }"""
+    # a witness with at least four syllables in a column that has a column on either side
+    s, g = page.evaluate("""() => { const {m, base} = window.__editor.AL;
+        for (const s of m.rows) for (let g = 1; g < m.groups.length - 1; g++)
+          if (s !== base && m.filled(s, g).filter(c => c.cells[s].text.trim()).length >= 4) return [s, g]; }""")
+    before = page.evaluate(cells)
+    syl = page.evaluate('([s, g]) => window.__editor.AL.m.filled(s, g).map(c => c.cells[s].text)', [s, g])
+    td = page.locator(f'#al-table td[data-s="{s}"][data-g="{g}"]')
+
+    def expect(left, here, right):
+        now = page.evaluate(cells)
+        assert now[s][g - 1:g + 2] == [left, here, right]
+        assert all(now[w] == before[w] for w in now if w != s)
+        assert page.locator('#al-status').inner_text() == '1 change'
+
+    prev, nxt = before[s][g - 1], before[s][g + 1]
+    # ‹ with the third syllable marked: three syllables go; the pointer on ‹ shows which
+    td.locator('.wtok').nth(2).click()
+    assert td.locator('.wtok.mark').count() == 1 and page.locator('#al-status').inner_text() == ''
+    td.locator('.sh.l').hover()
+    lit = td.locator('.wtok').evaluate_all("els => els.map(e => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)')")
+    assert lit == [i <= 2 for i in range(len(syl))]
+    td.locator('.sh.l').click()
+    expect(prev + ''.join(syl[:3]), ''.join(syl[3:]), nxt)
+    page.locator('#btn-al-undo').click()
+    assert page.evaluate(cells) == before and page.locator('#btn-al-undo').is_disabled()
+    # › with the second syllable marked: it and everything after it go
+    td.locator('.wtok').nth(1).click()
+    td.locator('.sh.r').click()
+    expect(prev, syl[0], ''.join(syl[1:]) + nxt)
+    page.locator('#btn-al-undo').click()
+    # Esc takes the mark away and leaves the screen open; then ‹ moves one syllable, as ever
+    td.locator('.wtok').nth(2).click()
+    page.keyboard.press('Escape')
+    assert page.locator('#al-table .mark').count() == 0 and page.locator('#aligner').is_visible()
+    td.hover()
+    td.locator('.sh.l').click()
+    expect(prev + syl[0], ''.join(syl[1:]), nxt)

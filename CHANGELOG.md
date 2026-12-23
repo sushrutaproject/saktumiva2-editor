@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+* **Correct alignment: move several syllables at once**: a long stretch of one witness's text that stands in the
+  wrong column (a half-verse that the edition lacks, say) no longer has to be moved one syllable at a time. Click a
+  syllable of the witness to mark it: **‹** then moves everything up to and including it into the previous column,
+  **›** moves it and everything after it into the next one. With the pointer on **‹** or **›** you see what will
+  move. It is one step for **Undo**. Without a marked syllable, **‹ ›** move one syllable, as before; clicking the
+  marked syllable again, or Esc, takes the mark away.
+
 ## 0.16.0 (20 December 2026)
 
 * **The working file is now called …_working.xml**: the file you edit used to end in `_new`, beside the published

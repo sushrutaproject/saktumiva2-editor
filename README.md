@@ -14,6 +14,10 @@ and works for any project laid out as folders of TEI files, for example the
 
 ![Screenshot of the editor](https://github.com/user-attachments/assets/315f60d2-1ced-475c-b555-e36c4bdcc09a)
 
+The editor can also typeset a chapter as a printed critical edition (*File → PDF of this chapter…*). A page of the result:
+
+<img src="assets/img/pdf-page.png" width="520" alt="A page of the PDF: verses of the Suśrutasaṃhitā in Devanagari with line numbers, and below them the manuscript variants, the variants of the 1938 edition and the notes">
+
 
 ## Install
 

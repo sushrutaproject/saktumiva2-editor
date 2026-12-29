@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.0 (29 December 2026)
 
 * **Apparatus: identical readings are no longer listed**: a reading with the same letters as the lemma was given as a
   "minor" reading if the witness had so much as a line break, a page break, a caesura, a space or a punctuation sign

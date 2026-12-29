@@ -201,6 +201,7 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
 * **Settings** (top bar): the collation and apparatus parameters, stored in `editor.config.json`.
   * *Variants to leave out of the apparatus*: Saktumiva's normalizations (final nasals, visarga sandhi, b/v,
     gemination …). Readings that differ only in these ways become "minor" readings under the lemma.
+    Readings that differ only in breaks, caesuras, spaces or punctuation signs are not listed.
     Turning one on works at once, even for existing alignment files; turning off one that an alignment
     was made with means that passage is collated again.
   * *Letters treated as the same in all witnesses*, e.g. `ś=s, ṇ=n`.

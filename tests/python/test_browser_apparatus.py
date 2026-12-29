@@ -178,3 +178,32 @@ def test_a_run_of_syllables_is_moved_in_one_step(page):
     td.hover()
     td.locator('.sh.l').click()
     expect(prev + syl[0], ''.join(syl[1:]), nxt)
+
+
+def test_a_reading_shows_the_markup_that_sets_it_apart_from_the_lemma(page):
+    """SS.1.14.35 listed "samastair A K N ] samastair H": the <gap> and <unclear> in H could not be seen."""
+    open_passage(page, 'SS.3.4.96')
+    shown = page.evaluate("""() => {
+      const S = window.__editor.S, res = S.results.get('SS.3.4.96').res, ns = 'http://www.tei-c.org/ns/1.0';
+      const rdg = [...res.listApp.getElementsByTagNameNS(ns, 'rdg')].find(r => r.getAttribute('type') !== 'minor');
+      const make = (n, text, attrs = {}) => { const e = rdg.ownerDocument.createElementNS(ns, n);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text) e.append(text); return e; };
+      rdg.replaceChildren(make('gap', '', {n: '14', unit: 'char'}), make('lb', '', {n: '2'}), make('unclear', 'sa'), 'mastair');
+      window.__editor.showApparatus('SS.3.4.96', res);
+      const el = document.querySelector('#apparatus .m-gap').closest('.rtext');
+      const mark = (s, w) => getComputedStyle(el.querySelector(s), w).content;
+      return {text: el.textContent, gap: mark('.m-gap', '::before'), title: el.querySelector('.m-gap').title,
+              unclear: mark('.m-unclear', '::before') + el.querySelector('.m-unclear').textContent + mark('.m-unclear', '::after')};
+    }""")
+    assert shown == {'text': 'samastair', 'gap': '"[…]"', 'title': 'gap of 14 char', 'unclear': '"("sa")"'}
+    # in Devanagari an akṣara cannot be cut: the whole of it is marked, never nothing
+    deva = page.evaluate("""() => {
+      const S = window.__editor.S, res = S.results.get('SS.3.4.96').res;
+      const gap = [...res.listApp.getElementsByTagNameNS('http://www.tei-c.org/ns/1.0', 'gap')][0], rdg = gap.parentNode;
+      const u = rdg.querySelector('unclear'); u.textContent = 'bh'; rdg.replaceChildren('catur', u, 'bhiḥ');
+      S.prefs = {...S.prefs, script: 'deva'};
+      window.__editor.showApparatus('SS.3.4.96', res);
+      const el = [...document.querySelectorAll('#apparatus .m-unclear')].map(e => e.closest('.rtext')).find(e => e.textContent.startsWith('चतु'));
+      return [el.textContent, el.querySelector('.m-unclear').textContent];
+    }""")
+    assert deva == ['चतुर्भ्भिः', 'र्भ्भिः']

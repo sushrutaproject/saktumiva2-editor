@@ -748,6 +748,49 @@ async function flushAlignments() {
 
 const sigla = str => (str || '').split(/\s+/).filter(Boolean).map(s => s.replace(/^#/, '')).join(' ');
 const readingText = el => el.textContent.replace(/\s+/g, ' ').trim();
+// A reading as shown in the apparatus: its text, with the markup that sets it apart from the lemma made visible
+// ((unclear), […] for a gap, ¿sic? …, as on the published page). The marks are drawn by the style sheet, so they
+// are not part of the text. Breaks and other layout are not shown.
+const RDGMARK = {unclear: 'unclear', sic: 'sic', corr: 'corrected by the transcriber', ex: 'abbreviation expanded', supplied: 'supplied',
+  surplus: 'surplus', damage: 'damaged', damageSpan: 'damage begins here', add: 'added', del: 'deleted', mod: 'altered by the scribe', gap: 'gap'};
+function readingMarkTitle(el) {
+  const g = a => el.getAttribute(a);
+  const size = g('extent') || g('n') || g('quantity');
+  const measure = el.localName === 'gap' && size ? ` of ${size}${g('unit') ? ' ' + g('unit') : ''}` : '';
+  const why = [g('reason'), g('ana')].filter(Boolean).join('; ');
+  return RDGMARK[el.localName] + measure + (why ? ` (${why})` : '');
+}
+function readingNodes(rdg) {
+  const root = h('span', {class: 'rtext'});
+  const walk = (node, into) => {
+    for (const c of node.childNodes) {
+      if (c.nodeType === 3) { into.append(c.data.replace(/\s+/g, ' ')); continue; }
+      if (c.nodeType !== 1) continue;
+      const n = c.localName;
+      const el = Object.hasOwn(RDGMARK, n) ? h('span', {class: `m-${n}`, title: readingMarkTitle(c)}) : h('span');
+      const lang = xmlLang(c);
+      if (lang) el.lang = lang;
+      walk(c, el);
+      if (el.className || el.childNodes.length) into.append(el);
+    }
+  };
+  walk(rdg, root);
+  if (devaOn()) {
+    const marked = [...root.querySelectorAll('[class^="m-"]')].filter(e => e.textContent.trim());
+    const off = toDevanagari(root);
+    // an akṣara is shown where it begins: if that leaves a mark empty (catur(bh)bhiḥ), mark the whole akṣara
+    for (const el of marked) {
+      if (el.textContent.trim()) continue;
+      const before = [...off.keys()].filter(t => t.data && (t.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)).pop();
+      if (!before) continue;
+      let j = before.data.length - 1;
+      while (j > 0 && !off.get(before).bound(j)) j--;
+      el.append(before.data.slice(j));
+      before.data = before.data.slice(0, j);
+    }
+  }
+  return root;
+}
 
 // The apparatus of one passage: its entries, and the TEI ranges of their lemmata (for highlighting and "use")
 function apparatusContent(id, res) {
@@ -892,8 +935,9 @@ function showInText(key) {
 
 function renderRdg(rdg, wits, appIndex, small = false, pid = S.current) {
   const txt = readingText(rdg);
+  const body = readingNodes(rdg);
   const span = h('span', {class: 'rdg', title: 'Witnesses: ' + sigla(wits), 'data-wits': sigla(wits)},
-    txt ? shown(txt) : h('span', {class: 'om'}, 'om.'), ' ', h('span', {class: 'sig'}, sigla(wits)));
+    txt || body.querySelector('.m-gap') ? body : h('span', {class: 'om'}, 'om.'), ' ', h('span', {class: 'sig'}, sigla(wits)));
   if (S.mode === 'read') span.append(h('button', {class: 'use', title: txt ? 'Put this reading in the text' : 'Remove the lemma from the text (follow the omission)',
     onclick: e => { e.stopPropagation(); acceptReading(pid, appIndex, rdg, sigla(wits)); }}, txt ? 'use' : 'omit'));
   return span;
@@ -2372,5 +2416,5 @@ load().catch(e => {
 });
 
 // expose for testing in the browser console
-window.__editor = {S, save, setImageFloating, get viewer() { return viewer; }, buildRaw, keepRecovery, computeDirty, showSeveral, openPassage, toggleScript, get AL() { return AL; },
+window.__editor = {S, save, setImageFloating, get viewer() { return viewer; }, buildRaw, keepRecovery, computeDirty, showSeveral, openPassage, showApparatus, toggleScript, get AL() { return AL; },
   get SP() { return SP; }, setSplitOffset};

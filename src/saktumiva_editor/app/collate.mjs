@@ -104,6 +104,75 @@ export const cleanReadings = listapp => (listapp || '')
   .replace(/<anchor\b[^>]*\/>/g, '').replace(/<anchor\b[^>]*>\s*<\/anchor>/g, '')
   .replace(/\sxml:id="[^"]*"/g, '');
 
+// ---------------------------------------------------------------- readings that differ only in layout
+// Saktumiva compares a reading with the lemma as strings of XML, so a page break, a caesura or a commented-out
+// milestone in a witness is enough to list it as a "minor" reading although every letter agrees. Such readings
+// are left out: where the breaks fall is recorded in the transcriptions. Markup that says something about the
+// text (<unclear>, <gap>, <sic>, <corr>, <supplied> …) is a difference, and keeps the reading.
+const LAYOUT = new Set(['lb', 'pb', 'cb', 'gb', 'milestone', 'caesura', 'anchor', 'metamark', 'handShift', 'space']);
+const LAYOUT_WRAP = new Set(['g', 'hi']);   // signs and highlighting: the text inside, if any, counts
+// a reading as text and meaningful markup, without layout: equal strings, no difference worth listing
+const essence = el => {
+  const walk = node => [...node.childNodes].map(c => {
+    if (c.nodeType === 3 || c.nodeType === 4) return c.data.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    if (c.nodeType !== 1 || LAYOUT.has(c.localName)) return '';
+    if (LAYOUT_WRAP.has(c.localName)) return walk(c);
+    const at = [...c.attributes].filter(a => !/^xmlns/.test(a.name)).map(a => ` ${a.name}=${JSON.stringify(a.value)}`).sort().join('');
+    return `<${c.localName}${at}>${walk(c)}</${c.localName}>`;
+  }).join('');
+  return walk(el).replace(/\s+/g, ' ').trim();
+};
+const stripLayout = el => {
+  for (const c of [...el.childNodes]) {
+    if (c.nodeType === 8 || (c.nodeType === 1 && LAYOUT.has(c.localName))) c.remove();
+    else if (c.nodeType === 1) { stripLayout(c); if (LAYOUT_WRAP.has(c.localName)) c.replaceWith(...c.childNodes); }
+  }
+};
+const witsOf = (el, attr) => (el.getAttribute(attr) || '').split(/\s+/).filter(Boolean);
+// "#Kac #Kpc" -> "#K", unless one of the two is named in a reading of its own (keep)
+const joinCorrected = (wits, listWit, keep) => {
+  const out = [...new Set(wits)];
+  for (const w of listWit?.querySelectorAll('witness') || []) {
+    const parts = ['ac', 'pc'].map(n => [...w.querySelectorAll(`witness[n="${n}"]`)].find(x => x.parentNode.closest('witness') === w)).map(x => x && '#' + xmlid(x));
+    if (!parts.every(x => x && out.includes(x) && !keep.has(x))) continue;
+    out.splice(out.indexOf(parts[0]), 1, '#' + xmlid(w));
+    out.splice(out.indexOf(parts[1]), 1);
+  }
+  return out;
+};
+// The apparatus Saktumiva made (a string of <app>s), without the minor readings that are identical to the
+// reading they stand under, and with those identical to one another given once, with all their witnesses.
+export const dropIdentical = (listapp, listWit) => {
+  if (!listapp || !listapp.includes('type="minor"')) return listapp;
+  // Saktumiva writes  <rdgGrp type="lemma"select="…">, without the space (its XML formatter puts it in)
+  const xml = listapp.replaceAll('<rdgGrp type="lemma"select=', '<rdgGrp type="lemma" select=');
+  const root = parseXML(`<listApp xmlns="${TEI_NS}">${xml}</listApp>`, 'apparatus').documentElement;
+  for (const grp of [...root.getElementsByTagNameNS(TEI_NS, 'rdgGrp')]) {
+    const kids = [...grp.children], minors = kids.filter(r => r.getAttribute('type') === 'minor');
+    const main = kids.find(r => !minors.includes(r));
+    if (!main || !minors.length) continue;
+    const same = essence(main), seen = new Map(), left = [], merged = new Set();
+    for (const r of minors) {
+      const e = essence(r), first = seen.get(e);
+      if (e === same) r.remove();
+      else if (first) {
+        first.setAttribute('wit', [...witsOf(first, 'wit'), ...witsOf(r, 'wit')].join(' '));
+        stripLayout(first); merged.add(first); r.remove();
+      } else { seen.set(e, r); left.push(r); }
+    }
+    if (left.length === minors.length) continue;
+    for (const r of merged) r.setAttribute('wit', joinCorrected(witsOf(r, 'wit'), listWit, new Set()).join(' '));
+    const named = new Set(left.flatMap(r => witsOf(r, 'wit')));
+    const wits = joinCorrected(witsOf(grp, 'select'), listWit, named).join(' ');
+    if (left.length) { if (wits) grp.setAttribute('select', wits); continue; }
+    // nothing left to group: a plain <lem> or <rdg>
+    if (wits) main.setAttribute('wit', wits);
+    main.removeAttribute('type');
+    grp.replaceWith(main);
+  }
+  return root.innerHTML.replaceAll(` xmlns="${TEI_NS}"`, '');
+};
+
 // The witness that each row of an alignment was made from. A row is not always named after its witness:
 // Saktumiva collates a witness that has scribal corrections in the passage (<add>, <del>) as two rows,
 // "Hac" and "Hpc", and the readings a witness reports of other sources (<rdg wit="#X">) as rows of their
@@ -436,7 +505,7 @@ export class Collator {
       const app = makeApp(alignDoc, doc, opts);
       if (app.error) throw new Error(app.error);
       addWitnesses(doc, app.listwit);
-      addApparatus(doc, cleanReadings(app.listapp), app.warnings, alignDoc, block, alignPath);
+      addApparatus(doc, cleanReadings(dropIdentical(app.listapp, alignDoc.querySelector('listWit'))), app.warnings, alignDoc, block, alignPath);
       return app.warnings || [];
     } finally { console.log = quiet; window.alert = alrt; }
   }
@@ -458,7 +527,8 @@ export class Collator {
     const mine = `: ${this.siglum} doesn't match alignment`;
     const mismatch = (app.warnings || []).some(w => w.includes(mine));
     const rows = [...alignDoc.documentElement.children].filter(e => e.localName === 'TEI').map(e => e.getAttribute('n'));
-    const formatted = app.listapp ? xmlFormat(`<listApp xmlns="${TEI_NS}">${app.listapp}</listApp>`,
+    const listapp = dropIdentical(app.listapp, alignDoc.querySelector('listWit'));
+    const formatted = listapp ? xmlFormat(`<listApp xmlns="${TEI_NS}">${listapp}</listApp>`,
       {indentation: '  ', collapseContent: true, lineSeparator: '\n'}) : `<listApp xmlns="${TEI_NS}"/>`;
     return {listApp: parseXML(formatted, 'apparatus').documentElement, listWit: alignDoc.querySelector('listWit'),
             warnings: (app.warnings || []).filter(w => !w.includes(mine)), mismatch, corrected, compat,

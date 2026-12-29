@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+* **Apparatus: identical readings are no longer listed**: a reading with the same letters as the lemma was given as a
+  "minor" reading if the witness had so much as a line break, a page break, a caesura, a space or a punctuation sign
+  there. Such readings are now left out, in the apparatus panel and in the published edition; the breaks are recorded
+  in the transcriptions. Minor readings that differ from one another only in this way are given once, with all their
+  witnesses. The apparatus in a published file changes when the section is next published.
+* **Apparatus: the marks in a reading can be seen**: the panel showed only the letters of a reading, so that one with
+  a gap or an unclear letter looked the same as the lemma. It now shows `(unclear)`, `[…]` for a gap, `¿sic?`,
+  `[expansion]`, `⟨supplied⟩` and `{surplus}`, much as the published page does; the tooltip gives the size of a gap
+  and the reason. A reading that consists only of a gap is shown as `[…]`, no longer as *om.*
+
 ## 0.17.0 (23 December 2026)
 
 * **Correct alignment: move several syllables at once**: a long stretch of one witness's text that stands in the

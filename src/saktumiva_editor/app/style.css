@@ -120,6 +120,20 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: v
 .app.pointed .rdg:hover .use { display: block; }
 
 .app.pointed .rdg:hover { background: var(--accent-soft); }
+/* the markup of a reading, made visible (readingNodes in main.mjs); marks as on the published page */
+.rtext [class^="m-"]::before, .rtext [class^="m-"]::after { color: var(--bad); font-size: .9em; }
+.m-unclear::before { content: "("; } .m-unclear::after { content: ")"; }
+.m-sic::before { content: "¿"; } .m-sic::after { content: "?"; }
+.m-ex::before { content: "["; } .m-ex::after { content: "]"; }
+.m-supplied::before { content: "⟨"; } .m-supplied::after { content: "⟩"; }
+.m-surplus::before { content: "{"; } .m-surplus::after { content: "}"; }
+.m-gap::before { content: "[…]"; }
+.m-corr { font-weight: 700; }
+.m-damage { background: var(--chip); }
+.m-mod { text-decoration: underline dotted; }
+.m-damageSpan::before { content: "▒"; }
+.m-add { color: var(--bad); }
+.m-del { text-decoration: line-through; }
 .sig { font: 600 12px var(--sans); color: var(--accent); }
 .minor { font-size: 12px; color: var(--muted); width: 100%; padding-left: 14px; }
 .minor .rdg { font-size: 13px; }

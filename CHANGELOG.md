@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 (30 December 2026)
 
 * **Dictionary**: select a word in the text, the witnesses or the apparatus and press **Look up in MW** (or the L key) to
   read its entry in Monier-Williams's *Sanskrit-English Dictionary* (1899), in a window that can be moved and resized.

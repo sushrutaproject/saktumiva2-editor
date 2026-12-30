@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.18.1 (30 December 2026)
 
 * **Saktumiva library updated** (to 44bee52): the guide tree, which decides the order in which the witnesses are
   aligned, is worked out by a new version of the Patristic library. A passage that is collated afresh may therefore

@@ -427,6 +427,9 @@ Its parts:
   bar, beside the text you are checking, and resize at any edge or corner; **Dock** puts it back. Drag a witness by its handle (⠿) to put the list in the order you like; witnesses that lack
   the passage are always listed last.
 
+To see what a word means, select it and press **Look up in MW**: the entry in Monier-Williams's dictionary opens in a
+window of its own. The first time, the editor fetches the dictionary from the internet, which takes a moment.
+
 Make the screen fit your way of working: the **☰** button at the far left (or the [ key) hides and shows the
 passage list, and the **☰** at the far right (or the ] key) the witnesses. **A− A A+** above the text (or
 Ctrl+−, Ctrl+0, Ctrl++) change the size of the text, and **अ** (or the D key) shows it in Devanagari; the files

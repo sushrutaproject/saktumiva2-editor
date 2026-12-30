@@ -3,8 +3,9 @@ Saktumiva editor -- local server.
 
 Serves the editing screen in your web browser and reads/writes the TEI files of one
 section folder at a time on your own computer. Nothing is sent anywhere else, except
-that "Check for updates" asks GitHub for the latest release, and your browser fetches
-manuscript images from the archives' IIIF servers.
+that "Check for updates" asks GitHub for the latest release, the Monier-Williams dictionary is
+downloaded from GitHub the first time you look a word up, and your browser fetches manuscript
+images from the archives' IIIF servers.
 
 Every save:
   * refuses if the file's content changed on disk since it was loaded,
@@ -34,7 +35,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import __version__, patches, paths, pdfexport, project, updates
+from . import __version__, dictionary, patches, paths, pdfexport, project, updates
 from .project import CONFIG_NAME, load_config
 
 HERE = Path(__file__).resolve().parent
@@ -355,6 +356,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self._setup_info(q.get('path'))
         if u.path == '/api/update-check':
             return self._json(updates.check())
+        if u.path == '/api/dictionary/status':
+            return self._json(dictionary.status())
+        if u.path == '/api/dictionary/lookup':
+            if dictionary.status()['state'] != 'ready':
+                return self._json({'ok': False, 'errors': ['The dictionary has not been downloaded yet.']}, 409)
+            return self._json(dictionary.lookup(q.get('q', ''), exact=q.get('exact') == '1'))
         if u.path == '/api/config':
             if not self.folder:
                 return self._json({'ok': False, 'noFolder': True}, 409)
@@ -635,6 +642,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({'ok': False, 'errors': ['bad request']}, 400)
             with self.lock:
                 return self._json({'ok': True, 'prefs': project.set_prefs(req)})
+        if u.path == '/api/dictionary/install':
+            return self._json(dictionary.install())   # the download goes on in the background
         if u.path == '/api/recent/forget':
             project.forget(str(req.get('section') or req.get('root') or ''))
             return self._json({'ok': True})

@@ -28,7 +28,7 @@ def file_menu(page, item):
 def test_the_file_menu_holds_publish_history_and_data_export(page):
     bar = page.locator('#topbar')
     assert bar.locator(':scope > button:visible, :scope > .menu > button:visible').all_inner_texts() == [
-        '☰', 'Undo', 'Redo', 'Save', 'File ▾', 'Settings', 'Projects', 'Help ▾', '☰']
+        '☰', 'Undo', 'Redo', 'Save', 'File ▾', 'Dictionary', 'Settings', 'Projects', 'Help ▾', '☰']
     items = page.locator('#file-menu [role="menu"]')
     assert items.is_hidden()
     page.locator('#btn-file-menu').click()
@@ -45,7 +45,7 @@ def test_the_file_menu_holds_publish_history_and_data_export(page):
 
 
 def test_every_part_of_the_screen_is_loaded(page, server):
-    for name in ('main', 'core', 'publish', 'settings', 'dataexport', 'help'):
+    for name in ('main', 'core', 'publish', 'settings', 'dataexport', 'dictionary', 'help'):
         st, body = server.get(f'/{name}.mjs')
         assert st == 200 and body, name
     loaded = page.evaluate("performance.getEntriesByType('resource').map(r => r.name.split('/').pop())")

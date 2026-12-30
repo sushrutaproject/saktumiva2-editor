@@ -6,7 +6,8 @@ A local editing screen for critical editions in TEI, collated with Charles Li's
 [Saktumiva](https://github.com/chchch/saktumiva) v.2. Saktumiva's own collation code runs in the
 background; your decisions are written straight back into the TEI files. Everything runs on your
 own computer. The only outside traffic is your browser fetching manuscript images from the archives'
-IIIF servers, and "Check for updates" asking GitHub for the latest release.
+IIIF servers, "Check for updates" asking GitHub for the latest release, and the Monier-Williams dictionary,
+which is downloaded once from GitHub if you look a word up.
 
 It was written for the [Suśrutasaṃhitā](https://github.com/sushrutaproject1/Sushrutasamhita_Saktumiva2)
 and works for any project laid out as folders of TEI files, for example the
@@ -141,6 +142,12 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
   **TEI source** edits the passage as XML for anything else.
 * **Notes**: select a word, press "Add note here". The `<anchor>` and the `<standOff>` note are
   created together with matching ids (`SS.3.1.4-n1`, `-n2` …). Edit or delete notes in the Notes panel.
+* **Dictionary**: select a word in the text, the witnesses or the apparatus and press **Look up in MW** (or the L key) to see
+  its entry in Monier-Williams's *Sanskrit-English Dictionary* (1899), in a window that you can move and resize. The first
+  time, the editor downloads the dictionary (about 11 MB, about 50 MB on the disk); after that it works without an
+  internet connection. The dictionary lists stems: the editor undoes the common final sandhi and takes off the common
+  endings, shows the likeliest headword and offers the others. It does not divide compounds or undo sandhi between
+  words: select the part you want, or type it in the window (IAST or Devanagari).
 * **Correct alignment** (button above the apparatus, or key A): shows how the witnesses are lined
   up, one column per apparatus entry. **join** merges a column with the next; click between two
   syllables of the edition row to split a column; **‹ ›** move one witness's syllable into the
@@ -247,10 +254,11 @@ host name, are refused, so a web page you happen to visit cannot read or change 
 
 ## Where the editor keeps its own files
 
-Recent projects and computed alignments (so that each passage is collated only once) are kept outside
+Recent projects, computed alignments (so that each passage is collated only once) and the dictionary are kept outside
 your projects: on Linux in `~/.config/saktumiva-editor` and `~/.cache/saktumiva-editor`, on macOS in
 `~/Library/Application Support/saktumiva-editor` and `~/Library/Caches/saktumiva-editor`, on Windows in
-`%APPDATA%\saktumiva-editor` and `%LOCALAPPDATA%\saktumiva-editor\Cache`. The cache is safe to delete.
+`%APPDATA%\saktumiva-editor` and `%LOCALAPPDATA%\saktumiva-editor\Cache`. The cache, which
+includes the dictionary, is safe to delete.
 
 ## Development
 
@@ -262,9 +270,10 @@ saktumiva-editor
 ```
 
 * `src/saktumiva_editor/server.py`: the local server (Python standard library only); `cli.py`, `project.py`
-  (sections, configuration, recent projects), `updates.py` (GitHub Releases).
+  (sections, configuration, recent projects), `updates.py` (GitHub Releases), `dictionary.py` (downloading and searching
+  Monier-Williams).
 * `src/saktumiva_editor/app/`: the editing screen (`index.html`; `main.mjs`, which loads its parts `publish.mjs`,
-  `settings.mjs`, `dataexport.mjs` and `help.mjs`; `core.mjs`, the state and helpers they share) and the project
+  `settings.mjs`, `dataexport.mjs`, `dictionary.mjs` and `help.mjs`; `core.mjs`, the state and helpers they share) and the project
   chooser (`chooser.*`).
   `multi.mjs` chooses several passages from clicks in the list. `restructure.mjs` merges and splits passages in one file's text. `nexus.mjs` makes the NEXUS matrix from alignment files; `pdfexport.mjs` moves the apparatus of a chapter into its text for the PDF export, which `pdfexport.py` turns into LaTeX for `pdf/saktumiva-edition.sty` and typesets; `stemma.mjs` reads and draws the stemmata; it needs no other file and returns plain SVG, so it can be used on a web page as well.
 * `src/saktumiva_editor/app/saktumiva/`: **Saktumiva, as a git submodule** pinned to one commit of
@@ -324,9 +333,13 @@ macOS build and the step that adds it run again. The programs are built with the
 
 The Saktumiva editor is free software under the GNU General Public License, version 3 (see `LICENSE`).
 Saktumiva itself is a separate project with its own terms.
+The Monier-Williams dictionary is not part of the editor, which downloads it when it is first used. The digital text is © 2014
+The Sanskrit Library and Thomas Malten, and is licensed
+[CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/): it may not be used commercially.
 
 ## Credits
 
 Saktumiva is by Charles Li ([github.com/chchch/saktumiva](https://github.com/chchch/saktumiva)); it does the
 collation and makes the apparatus. The test fixtures come from the projects named in `tests/fixtures/README.md`;
-the Rasendramaṅgala transcriptions are licensed CC BY-SA 4.0.
+the Rasendramaṅgala transcriptions are licensed CC BY-SA 4.0. The text of Monier-Williams comes from the
+[Cologne Digital Sanskrit Dictionaries](https://www.sanskrit-lexicon.uni-koeln.de/).

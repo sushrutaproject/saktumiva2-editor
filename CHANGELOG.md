@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+* **Dictionary**: select a word in the text, the witnesses or the apparatus and press **Look up in MW** (or the L key) to
+  read its entry in Monier-Williams's *Sanskrit-English Dictionary* (1899), in a window that can be moved and resized.
+  **Dictionary** in the top bar opens the same window for a word you type, in IAST or Devanagari. The editor finds the headword
+  of most inflected words (*vāyuḥ*, *bhagavantam*, *gacchanti*) and offers other possibilities beside it; of a
+  compound, select the part you want. The dictionary is downloaded once, the first time it is used (about 11 MB,
+  about 50 MB on the disk), from the Cologne Digital Sanskrit Dictionaries' files on GitHub.
+
 ## 0.18.1 (30 December 2026)
 
 * **Saktumiva library updated** (to 44bee52): the guide tree, which decides the order in which the witnesses are

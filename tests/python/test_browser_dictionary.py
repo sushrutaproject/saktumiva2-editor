@@ -68,6 +68,7 @@ def test_devanagari_and_the_witnesses(page, mw_source):  # noqa: F811
     page.keyboard.press('l')                                    # the L key does the same
     headword(page).wait_for()
     assert headword(page).inner_text() == 'mānava' and page.locator('#dict-word').input_value() == 'mānavaḥ'
+    assert page.locator('#selection-pop').is_hidden()
     page.locator('#btn-dict-close').click()
     select(page, '#witnesses', 'भवति')
     page.locator('#btn-pop-dict').wait_for()

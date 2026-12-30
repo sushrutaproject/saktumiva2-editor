@@ -153,6 +153,7 @@ function render(req, res) {
 export function lookUpSelection() {
   const text = selectedText();
   if (text && !wordsOf(text).length) { toast('No word is selected.', true); return; }
+  $('#selection-pop').hidden = true;
   lookUp(text);
 }
 $('#btn-pop-dict').addEventListener('mousedown', e => e.preventDefault());    // keeps the selection

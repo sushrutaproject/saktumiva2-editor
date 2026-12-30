@@ -1343,12 +1343,19 @@ $('#btn-note-delete').addEventListener('click', async () => {
 
 // floating "Add note here" and "Look up in MW" buttons: a note can be added in the text of one passage, a word
 // looked up in the witnesses and the apparatus too
+let popFor = null;   // the selection the buttons were last shown for
 document.addEventListener('selectionchange', () => {
   const pop = $('#selection-pop');
   const sel = window.getSelection();
   const some = S.mode === 'read' && sel.rangeCount && !sel.isCollapsed;
   const note = some && !isMulti() && $('#passage').contains(sel.anchorNode), word = some && wordsOf(selectedText()).length > 0;
-  if (!note && !word) { pop.hidden = true; return; }
+  if (!note && !word) { pop.hidden = true; popFor = null; return; }
+  // A text field that is filled in (the dictionary's) sends this event too, though the selection is the same:
+  // buttons that were used stay away until something else is selected
+  const r0 = sel.getRangeAt(0);
+  if (popFor && popFor.startContainer === r0.startContainer && popFor.startOffset === r0.startOffset
+      && popFor.endContainer === r0.endContainer && popFor.endOffset === r0.endOffset) return;
+  popFor = {startContainer: r0.startContainer, startOffset: r0.startOffset, endContainer: r0.endContainer, endOffset: r0.endOffset};
   $('#btn-pop-note').hidden = !note; $('#btn-pop-dict').hidden = !word;
   const rect = sel.getRangeAt(0).getBoundingClientRect();
   pop.hidden = false;

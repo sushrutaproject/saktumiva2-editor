@@ -36,6 +36,7 @@ def test_select_download_read_and_follow(page, mw_source):  # noqa: F811
     page.locator('#btn-pop-dict').click()
     headword(page).wait_for()                                   # the first time: after the download
     assert dictionary.db_path().exists()
+    assert page.locator('#selection-pop').is_hidden()           # used, so out of the way
     assert headword(page).inner_text() == 'mānava'
     assert page.locator('.dict-deva').inner_text() == 'मानव'
     assert 'probably the headword of mānavaḥ' in page.locator('.dict-head').inner_text()

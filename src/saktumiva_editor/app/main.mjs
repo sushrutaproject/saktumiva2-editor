@@ -19,6 +19,7 @@ import './publish.mjs';
 import './settings.mjs';
 import './dataexport.mjs';
 import './help.mjs';
+import { selectedText, wordsOf, lookUpSelection } from './dictionary.mjs';
 
 // ================================================================ helpers
 // Passage ids without the part every passage shares (e.g. "SS." or "ch1."), for the passage list
@@ -493,7 +494,7 @@ const SPANCLASS = {pc: 'pc', unclear: 'unclear', sic: 'sic', damage: 'damage', s
 const devaOn = () => S.prefs?.script === 'deva' && S.mode === 'read';
 const shown = s => devaOn() ? deva(s) : s;
 const markScript = el => el.classList.toggle('deva', devaOn());
-const sourceOff = (hn, j) => S.off?.get(hn)?.toSource(j) ?? j;
+export const sourceOff = (hn, j) => S.off?.get(hn)?.toSource(j) ?? j;
 // an offset in a TEI text node -> in its HTML text node; dir -1 / 1 moves to the start / end of the akṣara
 function shownOff(hn, i, dir = 0) {
   const p = S.off?.get(hn);
@@ -1340,14 +1341,18 @@ $('#btn-note-delete').addEventListener('click', async () => {
   toast('Note deleted. Undo with Ctrl+Z.');
 });
 
-// floating "Add note here" button
+// floating "Add note here" and "Look up in MW" buttons: a note can be added in the text of one passage, a word
+// looked up in the witnesses and the apparatus too
 document.addEventListener('selectionchange', () => {
   const pop = $('#selection-pop');
   const sel = window.getSelection();
-  if (S.mode !== 'read' || isMulti() || !sel.rangeCount || sel.isCollapsed || !$('#passage').contains(sel.anchorNode)) { pop.hidden = true; return; }
+  const some = S.mode === 'read' && sel.rangeCount && !sel.isCollapsed;
+  const note = some && !isMulti() && $('#passage').contains(sel.anchorNode), word = some && wordsOf(selectedText()).length > 0;
+  if (!note && !word) { pop.hidden = true; return; }
+  $('#btn-pop-note').hidden = !note; $('#btn-pop-dict').hidden = !word;
   const rect = sel.getRangeAt(0).getBoundingClientRect();
-  pop.style.left = `${Math.max(8, rect.right - 40)}px`; pop.style.top = `${rect.bottom + 6}px`;
   pop.hidden = false;
+  pop.style.left = `${Math.max(8, Math.min(rect.right - 40, innerWidth - pop.offsetWidth - 8))}px`; pop.style.top = `${Math.min(rect.bottom + 6, innerHeight - pop.offsetHeight - 8)}px`;
 });
 $('#btn-pop-note').addEventListener('mousedown', e => e.preventDefault());
 $('#btn-pop-note').addEventListener('click', () => { const p = teiPointFromSelection(); $('#selection-pop').hidden = true; openNoteDialog({point: p}); });
@@ -2405,6 +2410,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'e' && !e.ctrlKey && !e.altKey) { e.preventDefault(); startEdit(); return; }
   if (e.key === 'a' && !e.ctrlKey && !e.altKey) { e.preventDefault(); startAligner(); return; }
   if (e.key === 'n' && !e.ctrlKey && !e.altKey) { e.preventDefault(); openNoteDialog({point: teiPointFromSelection()}); return; }
+  if (e.key === 'l' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); lookUpSelection(); return; }
   if (e.key === 'd' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); toggleScript(); }
 });
 window.addEventListener('beforeunload', e => { if (S.log.length || (S.mode === 'align' && AL?.hist.length)) { e.preventDefault(); e.returnValue = ''; } });

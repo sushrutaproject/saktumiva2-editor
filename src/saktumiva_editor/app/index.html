@@ -26,6 +26,7 @@
     </div>
   </div>
   <button id="btn-stemma" title="The stemma in the edition’s teiHeader" hidden>Stemma</button>
+  <button id="btn-dict" title="Look a word up in the Monier-Williams dictionary: the selected one, or one you type (L)">Dictionary</button>
   <button id="btn-info" title="Files and collation settings">Settings</button>
   <button id="btn-projects" title="Open another project or section">Projects</button>
   <div class="menu" id="help-menu">
@@ -131,7 +132,15 @@
   </aside>
 </main>
 
-<div id="selection-pop" hidden><button id="btn-pop-note">Add note here</button></div>
+<div id="selection-pop" hidden><button id="btn-pop-note">Add note here</button><button id="btn-pop-dict" title="Look the selected word up in Monier-Williams (L)">Look up in MW</button></div>
+<div id="dict-panel" class="floating" role="dialog" aria-labelledby="dict-title" hidden>
+  <div class="panel-head"><h2 id="dict-title">Monier-Williams</h2><span class="spacer"></span>
+    <button id="btn-dict-close" title="Close the dictionary (Esc)" aria-label="Close">×</button></div>
+  <form id="dict-form"><button type="button" id="btn-dict-back" title="Back to the word before" aria-label="Back" disabled>←</button>
+    <input id="dict-word" type="search" placeholder="A word, in IAST or Devanagari" aria-label="Word to look up" autocomplete="off" spellcheck="false">
+    <button class="primary">Look up</button></form>
+  <div id="dict-body" aria-live="polite"></div>
+</div>
 <div id="toast" role="status" hidden></div>
 
 <dialog id="note-dialog">

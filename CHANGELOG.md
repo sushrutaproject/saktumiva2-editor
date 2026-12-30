@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+* **Saktumiva library updated** (to 44bee52): the guide tree, which decides the order in which the witnesses are
+  aligned, is worked out by a new version of the Patristic library. A passage that is collated afresh may therefore
+  list its witnesses and variants in another order, and in some passages a few syllables are aligned differently; the
+  witnesses' text is the same. Stored alignments, corrected by hand or not, are used as they are.
+
 ## 0.18.0 (29 December 2026)
 
 * **Apparatus: identical readings are no longer listed**: a reading with the same letters as the lemma was given as a

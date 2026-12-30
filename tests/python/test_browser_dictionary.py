@@ -65,6 +65,7 @@ def test_devanagari_and_the_witnesses(page, mw_source):  # noqa: F811
     open_passage(page, 'SS.3.1.15')
     page.locator('#btn-script').click()
     select(page, '#passage', 'मानवः')
+    page.locator('#btn-pop-dict').wait_for()                    # the page has noticed the selection
     page.keyboard.press('l')                                    # the L key does the same
     headword(page).wait_for()
     assert headword(page).inner_text() == 'mānava' and page.locator('#dict-word').input_value() == 'mānavaḥ'

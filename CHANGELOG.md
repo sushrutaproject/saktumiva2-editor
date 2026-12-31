@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.2 (30 December 2026)
+
+* **Translation**: the numbering of Cikitsāsthāna 5 has been compared with the edition. `\enquote` prints quotation marks.
+
 ## 0.20.1 (30 December 2026)
 
 * **Translation**: the editor now reads the list of starred chapters from `_data/sthanas.yml` in the project, so that a star

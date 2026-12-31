@@ -17,7 +17,7 @@ CHAPTER = r'''% !TeX root = main.tex
  \subsection{Two kinds}
  \item[4]
  \begin{itemize}
-   \item One---\diff{the first}. \item Two \gls{unheardof}.
+   \item One---\diff{the \enquote{first}}. \item Two \gls{unheardof}.
  \end{itemize}
  And so:
  \begin{quote} A verse.\footnote{\label{n:verse}A note.}

@@ -56,7 +56,7 @@ def test_text_notes_names_and_citations(translated):  # noqa: F811
         ('p', 'The reading pibet “should drink”; (see Doe and Roe 1990: 38 et passim).'),
         ('p', 'Again, 3.2.3 ([vulgate]: 345) and BIG: IA, 70; Doe and Roe 1990: 5; Roe 2001.')]
     assert [''.join(map(text, h)) for h in four['headings']] == ['Two kinds']
-    assert lines(four['blocks']) == [('li', 'One—the first.'), ('li', 'Two [unheardof].'), ('p', 'And so:'),
+    assert lines(four['blocks']) == [('li', 'One—the “first”.'), ('li', 'Two [unheardof].'), ('p', 'And so:'),
                                      ('quote', 'A verse.^1'), ('quote', 'More Suśrutasaṃhitā and odd text, 5% of it.')]
     assert r['unknown'] == ['\\wibble']
     assert one['line'] == 5 and three['line'] == 10

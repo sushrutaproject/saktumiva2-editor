@@ -27,6 +27,7 @@
   </div>
   <button id="btn-stemma" title="The stemma in the edition’s teiHeader" hidden>Stemma</button>
   <button id="btn-dict" title="Look a word up in the Monier-Williams dictionary: the selected one, or one you type (L)">Dictionary</button>
+  <button id="btn-trans" aria-pressed="false" title="Show the translation of this passage in a window of its own (T)" hidden>Translation</button>
   <button id="btn-info" title="Files and collation settings">Settings</button>
   <button id="btn-projects" title="Open another project or section">Projects</button>
   <div class="menu" id="help-menu">
@@ -140,6 +141,11 @@
     <input id="dict-word" type="search" placeholder="A word, in IAST or Devanagari" aria-label="Word to look up" autocomplete="off" spellcheck="false">
     <button class="primary">Look up</button></form>
   <div id="dict-body" aria-live="polite"></div>
+</div>
+<div id="trans-panel" class="floating" role="dialog" aria-labelledby="trans-title" hidden>
+  <div class="panel-head"><h2 id="trans-title">Translation</h2><span class="spacer"></span>
+    <button id="btn-trans-close" title="Close the translation (T)" aria-label="Close">×</button></div>
+  <div id="trans-body" aria-live="polite"></div>
 </div>
 <div id="toast" role="status" hidden></div>
 

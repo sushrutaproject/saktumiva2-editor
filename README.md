@@ -148,6 +148,16 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
   internet connection. The dictionary lists stems: the editor undoes the common final sandhi and takes off the common
   endings, shows the likeliest headword and offers the others. It does not divide compounds or undo sandhi between
   words: select the part you want, or type it in the window (IAST or Devanagari).
+* **Translation** (a trial): where the edition has a translation written in LaTeX, **Translation** in the top bar (or the T key)
+  opens a window with the translation of the open passage and its footnotes. It follows you from passage to passage, can be
+  moved and resized, and is closed until you ask for it. The LaTeX files are only read, never changed: edit them as before, and the
+  window shows the new text when you come back to the editor. The editor looks for a folder `translation`, in the project folder or in a
+  folder beside it, that has files named `chapters/translation 3-02.tex` (sthāna 3, adhyāya 2); `"translation": "../../path"` in
+  `editor.config.json` names another. In the file, `\item[3]` in the `translation` environment is the passage `SS.3.2.3`;
+  `\item[10.add2--3]` and `\item[40d--41abc]` stand for several. The names of plants come from the `.glstex` files and the citations from
+  the `.bib` file in the same folder. The button is not shown if there is no translation. So far
+  only the chapters starred on the edition's website are shown (`TRIAL_CHAPTERS` in `translation.py`). In a few of them the translation counts
+  the passages differently from the edition; tables in the same file (`FILES`, `_PRINTED`, `_OTHER`) say which passage is meant.
 * **Correct alignment** (button above the apparatus, or key A): shows how the witnesses are lined
   up, one column per apparatus entry. **join** merges a column with the next; click between two
   syllables of the edition row to split a column; **‹ ›** move one witness's syllable into the
@@ -271,9 +281,9 @@ saktumiva-editor
 
 * `src/saktumiva_editor/server.py`: the local server (Python standard library only); `cli.py`, `project.py`
   (sections, configuration, recent projects), `updates.py` (GitHub Releases), `dictionary.py` (downloading and searching
-  Monier-Williams).
+  Monier-Williams), `translation.py` (reading the LaTeX translation).
 * `src/saktumiva_editor/app/`: the editing screen (`index.html`; `main.mjs`, which loads its parts `publish.mjs`,
-  `settings.mjs`, `dataexport.mjs`, `dictionary.mjs` and `help.mjs`; `core.mjs`, the state and helpers they share) and the project
+  `settings.mjs`, `dataexport.mjs`, `dictionary.mjs`, `translation.mjs` and `help.mjs`; `core.mjs`, the state and helpers they share) and the project
   chooser (`chooser.*`).
   `multi.mjs` chooses several passages from clicks in the list. `restructure.mjs` merges and splits passages in one file's text. `nexus.mjs` makes the NEXUS matrix from alignment files; `pdfexport.mjs` moves the apparatus of a chapter into its text for the PDF export, which `pdfexport.py` turns into LaTeX for `pdf/saktumiva-edition.sty` and typesets; `stemma.mjs` reads and draws the stemmata; it needs no other file and returns plain SVG, so it can be used on a web page as well.
 * `src/saktumiva_editor/app/saktumiva/`: **Saktumiva, as a git submodule** pinned to one commit of

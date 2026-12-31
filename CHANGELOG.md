@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.0 (30 December 2026)
+
+* **Translation** (a trial): if the edition has a translation written in LaTeX, **Translation** in the top bar (or the
+  T key) shows the translation of the open passage, with its footnotes, in a window that can be moved and resized and
+  that follows you from passage to passage. The LaTeX files are only read, never changed. For now it covers the
+  chapters of the Suśrutasaṃhitā that are starred on the edition's website.
+
 ## 0.19.1 (30 December 2026)
 
 The release 0.19.0 went out without the programs; this one takes its place.

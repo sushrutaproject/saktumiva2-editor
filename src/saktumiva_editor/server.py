@@ -35,7 +35,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import __version__, dictionary, patches, paths, pdfexport, project, updates
+from . import __version__, dictionary, patches, paths, pdfexport, project, translation, updates
 from .project import CONFIG_NAME, load_config
 
 HERE = Path(__file__).resolve().parent
@@ -362,6 +362,10 @@ class Handler(SimpleHTTPRequestHandler):
             if dictionary.status()['state'] != 'ready':
                 return self._json({'ok': False, 'errors': ['The dictionary has not been downloaded yet.']}, 409)
             return self._json(dictionary.lookup(q.get('q', ''), exact=q.get('exact') == '1'))
+        if u.path == '/api/translation':
+            if not self.folder:
+                return self._json({'ok': False, 'noFolder': True}, 409)
+            return self._translation([i for i in (q.get('ids') or '').split(',') if i])
         if u.path == '/api/config':
             if not self.folder:
                 return self._json({'ok': False, 'noFolder': True}, 409)
@@ -559,6 +563,22 @@ class Handler(SimpleHTTPRequestHandler):
                                           gone=[old] if tracked else [])})
 
     # ---------------------------------------------------------- project chooser
+    def _translation(self, ids):
+        """The translation of these passages, read from its LaTeX files (translation.py); with no ids, only
+        whether there is a translation. Nothing is written there."""
+        named = load_config(self.folder, create=False).get('translation')
+        root = project.find_project_root(self.folder)
+        chosen = (self.folder / Path(named).expanduser()).resolve() if isinstance(named, str) and named else None
+        folder = translation.find_folder(root, chosen)
+        if not folder:
+            return self._json({'ok': True, 'found': False})
+        if not ids:
+            return self._json({'ok': True, 'found': True, 'folder': str(folder)})
+        try:
+            return self._json({'ok': True, 'found': True, **translation.lookup(folder, ids)})
+        except (OSError, RecursionError) as e:
+            return self._json({'ok': False, 'errors': [f'The translation could not be read: {e}']}, 500)
+
     def _browse(self, path):
         p = Path(path).expanduser() if path else Path.home()
         try:

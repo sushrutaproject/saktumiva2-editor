@@ -21,7 +21,7 @@ from pathlib import Path
 # The chapters whose numbers have been compared with those of the edition. In others the wrong passage could be shown, and
 # the window says so. Which chapters are shown is decided by the stars in _data/sthanas.yml (see `starred`); in a project
 # without that file, only these are.
-CHECKED = {*((1, a) for a in (1, 6, 13, 14, 16)), (2, 1), *((3, a) for a in (1, 2, 3, 4, 9)), (4, 4),
+CHECKED = {*((1, a) for a in (1, 6, 13, 14, 16)), (2, 1), *((3, a) for a in (1, 2, 3, 4, 9)), (4, 4), (4, 5),
            *((5, a) for a in range(1, 9)), (6, 64)}
 
 # The translation has these two chapters in the order of the Nepalese manuscripts, the edition numbers them as the
@@ -231,7 +231,7 @@ _VOLCITES = {'volcite', 'pvolcite', 'tvolcite', 'fvolcite'}
 _MULTICITES = {'cites', 'parencites', 'textcites', 'footcites'}
 _VOLMULTICITES = {'volcites'}
 ARGS = {
-    'item': (1, 0), 'footnote': (1, 1), 'emph': (0, 1), 'textit': (0, 1), 'textbf': (0, 1), 'texttt': (0, 1),
+    'item': (1, 0), 'footnote': (1, 1), 'emph': (0, 1), 'enquote': (0, 1), 'textit': (0, 1), 'textbf': (0, 1), 'texttt': (0, 1),
     'textsuperscript': (0, 1), 'textsc': (0, 1), 'dev': (0, 1), 'skt': (0, 1), 'textcolor': (0, 2), 'diff': (0, 1),
     'se': (0, 2), 'saneng': (0, 2), 'sed': (0, 2), 'sanengdev': (0, 2), 'sepl': (0, 2), 'sse': (0, 2), 'seEngOnly': (0, 2),
     'gls': (0, 1), 'Gls': (0, 1), 'glspl': (0, 1), 'Glspl': (0, 1), 'egls': (0, 1),
@@ -420,6 +420,7 @@ def read_glossary(files) -> dict:
 
 
 def _surname(name):
+    name = name.replace('ı\u0304', 'ī')
     name = re.sub(r"\\([db='^\"])\s*(?:\{\s*)?\\?([A-Za-z])", lambda m: unicodedata.normalize('NFC', m[2] + _BIB_ACCENTS[m[1]]), name.strip())
     if ',' in name:
         name = name.split(',')[0]
@@ -692,6 +693,8 @@ class Writer:
             return [['em', [WORKS[n]], None]]
         if n == 'footnote' and a:
             return [' (', *run(a[0]), ')'] if in_note else [self._note(a[0])]
+        if n == 'enquote' and a:
+            return ['“', *run(a[0]), '”']
         if n in STYLES and a:
             return [[STYLES[n], run(a[0]), None]]
         if n == 'textcolor' and len(a) == 2:

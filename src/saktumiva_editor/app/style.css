@@ -198,6 +198,24 @@ body.dragging-window { user-select: none; }
 .mw-s { font-style: italic; } .mw-key { font-weight: 600; }
 .mw-link { cursor: pointer; } .mw-link:hover { text-decoration: underline; color: var(--accent); }
 .mw-ls, .mw-page { color: var(--muted); font-size: .9em; } .mw-lex { color: var(--ok); } .mw-bot, .mw-bio, .mw-i, .mw-etym { font-style: italic; }
+/* the translation */
+#trans-body { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: break-word; font: 16px/1.55 var(--serif); padding: 0 6px 6px; }
+#trans-body p { margin: 0 0 8px; }
+#trans-body .t-quote { margin-left: 1.6em; }
+#trans-body .t-li { margin-left: 1.2em; } #trans-body .t-li::before { content: '•'; float: left; margin-left: -1em; color: var(--muted); }
+.t-pid { font: 600 13px var(--sans); color: var(--muted); margin: 12px 0 4px; }
+.t-heading { font-style: italic; color: var(--muted); margin: 2px 0 6px; }
+.t-label { font: 12px var(--sans); color: var(--muted); margin: 0 0 4px; }
+.t-em, .t-dev { font-style: italic; } .t-dev[lang="sa-Deva"] { font-style: normal; font-family: var(--deva), var(--serif); }
+.t-b { font-weight: 600; } .t-gls { cursor: help; } .t-cite[title] { cursor: help; }
+.t-diff { color: var(--accent); }
+.t-query { font: 13px var(--sans); color: var(--muted); background: var(--accent-soft); border-radius: 4px; padding: 0 4px; }
+.t-missing { color: var(--bad); } .t-muted { color: var(--muted); }
+.t-fn { font: 11px var(--sans); vertical-align: super; line-height: 0; border: 0; background: none; padding: 0 1px; color: var(--accent); cursor: pointer; }
+.t-notes { border-top: 1px solid var(--line); margin: 10px 0 12px; padding-top: 8px; font-size: 14px; line-height: 1.45; }
+.t-note { display: grid; grid-template-columns: 1.6em 1fr; } .t-note .t-n { font: 12px/1.7 var(--sans); color: var(--muted); }
+.t-note.lit { background: var(--accent-soft); border-radius: 4px; }
+#trans-body .t-source { font: 12px/1.4 var(--sans); border-top: 1px solid var(--line); padding-top: 6px; margin: 10px 0 0; }
 .dict-source { font: 12px/1.4 var(--sans); border-top: 1px solid var(--line); padding-top: 6px; }
 
 #selection-pop { position: fixed; z-index: 10; display: flex; gap: 4px; }

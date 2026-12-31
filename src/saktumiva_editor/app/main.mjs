@@ -20,6 +20,7 @@ import './settings.mjs';
 import './dataexport.mjs';
 import './help.mjs';
 import { selectedText, wordsOf, lookUpSelection } from './dictionary.mjs';
+import { findTranslation, showTranslation, toggleTranslation } from './translation.mjs';
 
 // ================================================================ helpers
 // Passage ids without the part every passage shares (e.g. "SS." or "ch1."), for the passage list
@@ -65,6 +66,7 @@ async function load() {
   S.edSiglum = edSiglum;
   S.stemmata = findStemmata(S.origDoc);
   $('#btn-stemma').hidden = !S.stemmata.stemmata.length && !S.stemmata.commented;
+  findTranslation();
   S.collator = new Collator({settings, extraIgnore: S.cfg.collation?.ignoreTags ? [] : (S.cfg.extraIgnoreTags || []),
                              apparatusOpts: S.cfg.apparatus || {}, scriptNoteRules: S.cfg.scriptNoteRules || {},
                              editionFile: S.editionFile, editionSiglum: edSiglum});
@@ -309,7 +311,7 @@ function showSeveral(ids, focus, opts = {}) {
   $('#passage-chapter').textContent = grp ? `${verseName(grp)}, in ${ids.length} passages` : `${ids.length} passages`;
   focused = null;
   S.appRanges = [];
-  renderPassage(); renderNotes(); renderWitnesses();
+  renderPassage(); renderNotes(); renderWitnesses(); showTranslation();
   renderApparatusGroups();
   collateMulti();
   markList(); updateStatus();
@@ -608,7 +610,7 @@ function openPassage(id, opts = {}) {
   $('#passage-chapter').textContent = S.chapter.get(id) || '';
   const i = S.blocks.indexOf(id);
   $('#btn-prev').disabled = i <= 0; $('#btn-next').disabled = i >= S.blocks.length - 1;
-  renderPassage(); renderNotes(); renderWitnesses();
+  renderPassage(); renderNotes(); renderWitnesses(); showTranslation();
   $('#apparatus').replaceChildren(); S.appRanges = []; focused = null;
   $('#collate-status').textContent = '';
   collateCurrent();
@@ -1425,7 +1427,7 @@ function toggleScript() {
   if (S.mode !== 'read') { toast('Finish or cancel the current edit first.', true); return; }
   savePrefs({script: S.prefs?.script === 'deva' ? 'iast' : 'deva'});
   applyLayoutPrefs();
-  renderPassage(); renderWitnesses(); renderList();
+  renderPassage(); renderWitnesses(); renderList(); showTranslation();
   if (isMulti()) {
     for (const id of S.selection) { const r = S.results.get(id); if (r && r.hash === serializeEl(S.byId.get(id))) showApparatusGroup(id, r.res); }
   } else {
@@ -2418,6 +2420,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'a' && !e.ctrlKey && !e.altKey) { e.preventDefault(); startAligner(); return; }
   if (e.key === 'n' && !e.ctrlKey && !e.altKey) { e.preventDefault(); openNoteDialog({point: teiPointFromSelection()}); return; }
   if (e.key === 'l' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); lookUpSelection(); return; }
+  if (e.key === 't' && !e.ctrlKey && !e.altKey && !e.metaKey && !$('#btn-trans').hidden) { e.preventDefault(); toggleTranslation(); return; }
   if (e.key === 'd' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); toggleScript(); }
 });
 window.addEventListener('beforeunload', e => { if (S.log.length || (S.mode === 'align' && AL?.hist.length)) { e.preventDefault(); e.returnValue = ''; } });

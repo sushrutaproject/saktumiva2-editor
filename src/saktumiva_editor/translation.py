@@ -18,9 +18,35 @@ import re
 import unicodedata
 from pathlib import Path
 
-# The chapters that can be shown. This is a trial: in some other chapters the numbers of the translation are not
-# yet those of the edition, and the wrong passage would be shown.
-TRIAL_CHAPTERS = {(3, 2)}
+# The chapters that can be shown: those starred on the edition's website (_data/sthanas.yml). This is a trial: the
+# others have not been checked, and where their numbers are not those of the edition the wrong passage would be shown.
+TRIAL_CHAPTERS = {*((1, a) for a in (1, 2, 6, 13, 14, 16)), (2, 1), *((3, a) for a in (1, 2, 3, 4, 9)), (4, 4),
+                  *((5, a) for a in range(1, 9)), (6, 64)}
+
+# The translation has these two chapters in the order of the Nepalese manuscripts, the edition numbers them as the
+# vulgate does: SS.5.6 is in the file  translation 5-07.tex.
+FILES = {(5, 6): (5, 7), (5, 7): (5, 6)}
+
+# Labels that do not mean the passage with the same number: {chapter of the edition: {label: passages}}. In 1.6, 1.16
+# and 6.64 the translation has the numbers printed in the text of the edition (||15||), not those of the xml:ids. A
+# table is used only as long as all its labels are in the file, so that it lapses if the translation is renumbered.
+_PRINTED = {
+    (1, 6): '1 3 4 5 6 7 8 9 9.add 10 11 12 13 14 15 16 17 19 20 37',
+    (1, 16): '1 3 4 5 6 7 8 9 10 15 16 17 18 19 20 22,23 26.0 25 27 28 29 30 31',
+    (6, 64): '1 1.add 3cd 5 6 7 8 9 10 11a 11c 11e 13a,13cd 12ab 16a 16c 16e 16g 16i 16k 16m 17ab 18cd 19a 20a 21b,28 29 30 '
+             '25ab 25cd 27.add2 27.add4 31ab 31.add2 31.add4 31.add6 31.add8 31.add10 32 33 34 35 36 37ab 39cd 39.add1 '
+             '39.add3 39.add5 39.add7 39.add9 39.add12 41.add1 41.add3 41.add6 44cd 41cd 42b 45.add 46.add1 46.add3 '
+             '46.add5 46.add8 46.add10 46.add12 46.add14 48 48.add,47cd 50 51b 52b 53b 54b 55a 55c 55cd 56b 57 58 59 60 '
+             '61 62 63 64 65 66 67 68 69 70 72ab 71 72cd 73 75cd 74 75ab 76 77 78 79 80 82ab 81 82cd 83 84 84.add',
+}
+_OTHER = {
+    (1, 1): {'2': '3', '3': '4', '4': '4b'},
+    (1, 13): {'2': '3', '3': '4', '4': '5', '5': '5.1', '23': '22.1, 22b', '24': '23', '25': '23.1', '26': '24'},
+    (1, 14): {'36a': '37ab'},
+    (3, 4): {'31': '31.1--2'},
+    (5, 2): {'5': '5a', **{c: '5' + c.lower() for c in 'BCDEFGH'}},
+    (5, 3): {'5': ', '.join(f'5.{n}' for n in range(1, 15)), '3.40cd--3.43ab': '40cd--43ab'},
+}
 
 ID_RE = re.compile(r'^(?:[A-Za-z]+\.)?(\d+)\.(\d+)\.(.+)$')
 
@@ -47,24 +73,36 @@ def find_folder(root: Path, chosen=None):
 
 
 def chapter_file(folder: Path, sthana: int, adhyaya: int) -> Path:
+    """The file with the translation of this chapter of the edition."""
+    sthana, adhyaya = FILES.get((sthana, adhyaya), (sthana, adhyaya))
     return folder / 'chapters' / f'translation {sthana}-{adhyaya:02d}.tex'
 
 
 # ------------------------------------------------------------------ passage numbers
 
-_KEY = re.compile(r'(\d+)((?:\.[A-Za-z0-9]+)*)([a-f]*)$')
+_KEY = re.compile(r'(\d+)((?:\.[A-Za-z0-9]+)*)([a-z]*)$')
 
 
 def parse_key(s: str):
     """'10.add2' -> (10, '.add2', ''); '40abc' -> (40, '', 'abc'). None if it is not a passage number."""
-    m = _KEY.match(s.strip())
+    m = _KEY.match(_plain_key(s))
     return (int(m[1]), m[2], m[3]) if m else None
+
+
+def _plain_key(s: str) -> str:
+    """The ways of writing the same number: 34.add-1, 125 add 1, 28-verse-2, 43CD."""
+    s = re.sub(r'(?<=\d)\s*[.\s-]\s*(add|verse)s?(?:\s*-\s*|\s+)?(?=\d|$|\W)', r'.\1', s.strip())
+    return re.sub(r'(?<=\d)[A-F]+$', lambda m: m[0].lower(), s)
 
 
 def label_keys(label: str) -> list:
     """The passages an item's label stands for: '40d--41abc' -> [(40, '', 'def'), (41, '', 'abc')]."""
     out = []
-    for part in re.split(r'\s*(?:,|\\?&)\s*', label.strip()):
+    label = re.sub(r'(\d+),?\s*verses\s+([\d,\s-]+)$',         # 28, verses 1, 2
+                   lambda m: ','.join(f'{m[1]}.verse{v.strip()}' for v in m[2].split(',')), _plain_key(re.sub(r'(?<=\d),? verses (?=\d)', ', verses ', label)))
+    label = re.sub(r'(\d[a-f]+)(\d+[a-f]*)$', r'\1-\2', re.sub(r'(add|verse)-(?=\d)', r'\1', label))   # 71cd72; 21.add-1
+    for part in re.split(r'\s*(?:,|\\?&)\s*', label):
+        part = re.sub(r'\s+(add|verse)s?\s*', r'.\1', part)
         ends = [e.strip() for e in re.split(r'\s*(?:-{1,3}|–|—)\s*', part)]
         a = parse_key(ends[0])
         if not a or len(ends) > 2:
@@ -74,13 +112,17 @@ def label_keys(label: str) -> list:
             continue
         end = ends[1]
         m = re.match(r'(\.(?:[a-z]*))(\d+)$', a[1])
-        if m and (n := re.match(r'(?:[a-z]*)(\d+)$', end)):         # 10.add2--3, 10.add2--add3, 35.1--4
+        if m and (n := re.match(r'(?:[a-z]*)(\d+)$', end)) and (end[0].isalpha() or int(n[1]) < a[0]):         # 10.add2--3, 10.add2--add3, 35.1--4
             out += [(a[0], f'{m[1]}{i}', '') for i in range(int(m[2]), min(int(n[1]), int(m[2]) + 200) + 1)]
             continue
         if re.fullmatch('[a-f]+', end):                              # 14c–f
-            out.append((a[0], a[1], ''.join(c for c in 'abcdef' if a[2][:1] <= c <= end[-1])))
+            letters = ''.join(c for c in 'abcdef' if a[2][:1] <= c <= end[-1])
+            out.append((a[0], a[1], letters or a[2] + end))           # 16cd--ab, which the edition has in that order
             continue
         b = parse_key(end)
+        if b and b[0] == a[0] and b[1] and not a[1]:                  # 60--60.1
+            out += [a, b]
+            continue
         if not b or b[0] < a[0] or b[0] - a[0] > 200:
             out.append(a)
             continue
@@ -92,12 +134,33 @@ def label_keys(label: str) -> list:
                 letters = letters[:letters.index(b[2][-1]) + 1] if b[2] else letters
             whole = letters == 'abcdef'
             out.append((i, a[1] if i == a[0] else b[1] if i == b[0] else '', '' if whole else letters))
+            if a[0] < i < b[0]:
+                out.append((i, '*', ''))                              # 23--26 also holds 25.1
     return out
 
 
 def same_passage(a, b) -> bool:
     """Whether two passage numbers are the same or overlap: 40 and 40abc do, 40ab and 40cd do not."""
-    return a[0] == b[0] and a[1] == b[1] and (not a[2] or not b[2] or bool(set(a[2]) & set(b[2])))
+    return a[0] == b[0] and (a[1] == b[1] or (b[1] == '*' and bool(a[1]))) and (not a[2] or not b[2] or bool(set(a[2]) & set(b[2])))
+
+
+def items_for(passage: str, items: list) -> list:
+    """The places in the list of the items that translate the passage ('3', '10.add2', '28-verse-1')."""
+    keys = label_keys(passage)
+
+    def having(keys):
+        return [n for n, it in enumerate(items) if any(same_passage(k, i) for k in keys for i in it['keys'])]
+    found = having(keys)
+    if not found and len(keys) == 1:
+        n, rest, letters = keys[0]
+        if m := re.fullmatch(r'\.add(\d+)', rest):                    # 34.add-1 may be called 34.1
+            found = having([(n, f'.{m[1]}', letters)])
+        elif rest.startswith('.verse') and not any(k[0] == n and k[1].startswith('.verse') for it in items for k in it['keys']):
+            found = having([(n, '', '')])                             # 27-verse may be called 27
+    # beside an item with just this number, 26 or 26a, another such as 26a or 26 is another passage; a range is not
+    if any(items[n]['keys'] == keys for n in found):
+        found = [n for n in found if items[n]['keys'] == keys or len(items[n]['keys']) > 1]
+    return found
 
 
 # ------------------------------------------------------------------ LaTeX -> a tree
@@ -143,6 +206,7 @@ class Group:
 _CITES = {'cite', 'citep', 'citet', 'parencite', 'textcite', 'footcite', 'citeauthor', 'citeyear', 'citetitle'}
 _VOLCITES = {'volcite', 'pvolcite', 'tvolcite', 'fvolcite'}
 _MULTICITES = {'cites', 'parencites', 'textcites', 'footcites'}
+_VOLMULTICITES = {'volcites'}
 ARGS = {
     'item': (1, 0), 'footnote': (1, 1), 'emph': (0, 1), 'textit': (0, 1), 'textbf': (0, 1), 'texttt': (0, 1),
     'textsuperscript': (0, 1), 'textsc': (0, 1), 'dev': (0, 1), 'skt': (0, 1), 'textcolor': (0, 2), 'diff': (0, 1),
@@ -150,10 +214,32 @@ ARGS = {
     'gls': (0, 1), 'Gls': (0, 1), 'glspl': (0, 1), 'Glspl': (0, 1), 'egls': (0, 1),
     'Su': (0, 2), 'SuComma': (0, 2), 'Ca': (0, 2), 'As': (0, 2), 'Ah': (0, 2), 'Ka': (0, 2), 'Cakra': (0, 2), 'Dalhana': (0, 2),
     'gvdb': (0, 1), 'gvdbt': (0, 1), 'q': (0, 1), 'label': (0, 1), 'ref': (0, 1), 'pageref': (0, 1), 'marginpar': (0, 1),
-    'index': (1, 1), 'section': (1, 1), 'subsection': (1, 1), 'subsubsection': (1, 1), 'paragraph': (1, 1),
+    'ssaneng': (0, 2), 'sskt': (0, 2), 'Cs': (0, 2), 'MS': (0, 1), 'MScite': (1, 1), 'MSsilent': (0, 1), 'glsplural': (0, 1),
+    'caption': (1, 1), 'index': (1, 1), 'section': (1, 1), 'subsection': (1, 1), 'subsubsection': (1, 1), 'paragraph': (1, 1),
     'href': (0, 2), 'url': (0, 1), 'includegraphics': (1, 1), 'vspace': (0, 1), 'hspace': (0, 1), 'b': (0, 1),
     **{c: (2, 1) for c in _CITES},
 }
+
+
+ACCENTS = {"'": '\u0301', 'b': '\u0331', 'd': '\u0323', '=': '\u0304'}
+_DEFINITIONS = re.compile(r'\\(?:re)?newcommand\*?\s*(?:\{\\\w+\}|\\\w+)\s*(?:\[[^\]]*\]\s*)*(?=\{)|\\newenvironment\s*\{\w+\}\s*(?=\{)|'
+                          r'\\let\s*\\\w+\s*=?\s*\\\w+')
+
+
+def blank_definitions(text: str) -> str:
+    """The text with the definitions of commands overwritten by spaces, so that every character keeps its place."""
+    out, i = [], 0
+    for m in _DEFINITIONS.finditer(text):
+        if m.start() < i:
+            continue
+        end = m.end()
+        for _ in range(2 if m[0].startswith('\\newenv') else 0 if m[0].startswith('\\let') else 1):
+            end = re.compile(r'\s*').match(text, end).end()
+            if text[end:end + 1] == '{':
+                end = _braced(text, end)[1]
+        out += [text[i:m.start()], ' ' * (end - m.start())]
+        i = end
+    return ''.join(out) + text[i:]
 
 
 class Reader:
@@ -215,6 +301,11 @@ class Reader:
         return None
 
     def _command(self, cmd, word):
+        if not word and cmd.name in ACCENTS:               # \={a} or \=a
+            a = self._group('{')
+            if a is None:
+                a, self.i = [self.s[self.i:self.i + 1]], self.i + 1
+            cmd.args.append(a)
         if not word:
             return cmd
         if cmd.name in _MULTICITES:
@@ -227,6 +318,12 @@ class Reader:
                     return cmd
                 cmd.args.append(key)
                 cmd.opts.append(opts)
+        if cmd.name in _VOLMULTICITES:                     # \\volcites{volume}[pages]{key}{volume}[pages]{key}
+            while (vol := self._group('{')) is not None:
+                pages = self._group('[')
+                cmd.args.append(self._group('{') or [])
+                cmd.opts.append([vol, pages or []])
+            return cmd
         if cmd.name in _VOLCITES:                          # \volcite[before]{volume}[pages]{key}
             pre, vol = self._group('['), self._group('{')
             pages, key = self._group('['), self._group('{')
@@ -242,7 +339,7 @@ class Reader:
         else:
             while self.s[self.i:self.i + 1] == '{' and (a := self._group('{')) is not None:
                 cmd.args.append(a)
-        if cmd.name == 'b' and not cmd.args:               # an accent on the next letter: \b n
+        if cmd.name in ACCENTS and not cmd.args:           # an accent on the next letter: \b n
             self._space()
             cmd.args.append([self.s[self.i:self.i + 1]])
             self.i += 1
@@ -300,12 +397,17 @@ def read_glossary(files) -> dict:
 
 
 def _surname(name):
-    name = name.strip()
-    while m := re.fullmatch(r'\{(.*)\}', name):
-        name = m[1]
+    name = re.sub(r"\\([db='^\"])\s*(?:\{\s*)?\\?([A-Za-z])", lambda m: unicodedata.normalize('NFC', m[2] + _BIB_ACCENTS[m[1]]), name.strip())
     if ',' in name:
-        return name.split(',')[0].strip()
-    return name.split()[-1] if name.split() else ''
+        name = name.split(',')[0]
+    elif m := re.search(r'\{([^{}]*)\}\W*$', name):                     # K. {Kunhan Raja}
+        name = m[1]
+    else:
+        name = name.split()[-1] if name.split() else ''
+    return re.sub(r'[{}]', '', name).strip()
+
+
+_BIB_ACCENTS = {'d': '\u0323', 'b': '\u0331', '=': '\u0304', "'": '\u0301', '^': '\u0302', '"': '\u0308'}
 
 
 def read_bibliography(f: Path) -> dict:
@@ -351,20 +453,20 @@ def read_labels(files) -> dict:
 # ------------------------------------------------------------------ the tree -> blocks of runs
 
 SYMBOLS = {'ldots': '…', 'dots': '…', 'dag': '†', 'ddag': '‡', 'S': '§', 'root': '√', 'surd': '√', 'slash': '/', 'copyright': '©',
-           'textbullet': '•', 'rightarrow': '→', 'leftarrow': '←', 'times': '×', 'P': '¶', 'textasciitilde': '~',
+           'textbullet': '•', 'CE': 'CE', 'BCE': 'BCE', 'leftrightarrow': '↔', 'rightarrow': '→', 'leftarrow': '←', 'times': '×', 'P': '¶', 'textasciitilde': '~',
            ' ': ' ', '\n': ' ', ',': '\u2009', ';': '\u2009', '&': '&', '%': '%', '#': '#', '$': '$', '_': '_', '{': '{', '}': '}',
            '-': '', '/': '', '@': '', '!': ''}
 WORKS = {'SS': 'Suśrutasaṃhitā', 'AS': 'Aṣṭāṅgasaṅgraha', 'AH': 'Aṣṭāṅgahṛdayasaṃhitā', 'AHS': 'Aṣṭāṅgahṛdayasaṃhitā',
-         'CS': 'Carakasaṃhitā', 'Utt': 'Uttaratantra'}
-EDITIONS = {'Su': 'vulgate', 'SuComma': 'vulgate', 'Ca': 'cara-trikamji3', 'As': 'atha-1980', 'Ah': 'kunt-1939', 'Ka': 'hema-1938',
+         'PYS': 'Pātañjalayogaśāstra', 'CS': 'Carakasaṃhitā', 'Utt': 'Uttaratantra'}
+EDITIONS = {'Su': 'vulgate', 'SuComma': 'vulgate', 'Ca': 'cara-trikamji3', 'Cs': 'cara-trikamji3', 'As': 'atha-1980', 'Ah': 'kunt-1939', 'Ka': 'hema-1938',
             'Cakra': 'acar-1939', 'Dalhana': 'vulgate'}
 STYLES = {'emph': 'em', 'textit': 'em', 'skt': 'em', 'textbf': 'b', 'diff': 'diff', 'dev': 'dev', 'textsuperscript': 'sup'}
-SILENT = {'sse', 'index', 'label', 'marginpar', 'vspace', 'hspace', 'bigskip', 'medskip', 'smallskip', 'newpage', 'clearpage', 'noindent',
+SILENT = {'sse', 'ssaneng', 'sskt', 'MSsilent', 'nocite', 'strut', 'uncertain', 'index', 'label', 'marginpar', 'vspace', 'hspace', 'bigskip', 'medskip', 'smallskip', 'newpage', 'clearpage', 'noindent',
           'raggedright', 'centering', 'small', 'footnotesize', 'normalsize', 'protect', 'relax', 'gottohere', 'rm', 'tt', 'em', 'it',
           'mdseries', 'normalfont', 'sloppy', 'item'}
 QUOTES = {'quote', 'quotation', 'quoting', 'verse', 'sloka'}
 LISTS = {'itemize', 'enumerate', 'description'}
-THROUGH = {'em', 'tt', 'it', 'prose', 'bhavanti', 'small', 'raggedright', 'multicols', 'sanskrit'}
+THROUGH = {'center', 'em', 'tt', 'it', 'prose', 'bhavanti', 'small', 'raggedright', 'multicols', 'sanskrit'}
 
 
 def typeset(s: str) -> str:
@@ -401,7 +503,7 @@ class Writer:
                             self._add(out[-1]['runs'], typeset(part))
                 elif isinstance(n, Env):
                     if n.name in THROUGH:
-                        walk(n.body)
+                        walk(n.body[1:] if n.name == 'multicols' and n.body and isinstance(n.body[0], Group) else n.body)
                     elif n.name in QUOTES or n.name in LISTS:
                         inner = 'quote' if n.name in QUOTES else 'li'
                         parts = [[]]
@@ -413,6 +515,9 @@ class Writer:
                         new()
                         for p in parts:
                             out.extend(self.blocks(p, inner, in_note))
+                        out.append({'kind': kind, 'runs': []})
+                    elif n.name == 'longtable':
+                        out.extend(self._rows(n.body, in_note))
                         out.append({'kind': kind, 'runs': []})
                     else:
                         new()
@@ -427,6 +532,41 @@ class Writer:
                         self._add(out[-1]['runs'], r)
         walk(nodes)
         return [b for b in map(self._trim, out) if b['runs']]
+
+    def _rows(self, nodes, in_note):
+        """A table that is part of the text: each row as a line, its cells joined by dashes."""
+        heads = [i for i, n in enumerate(nodes) if isinstance(n, Cmd) and n.name in ('endfirsthead', 'endhead', 'endfoot', 'endlastfoot')]
+        nodes = nodes[heads[-1] + 1:] if heads else nodes[next((i + 1 for i, n in enumerate(nodes) if isinstance(n, Group)), 0):]
+        joined = []                                                   # the reader ends a string at every ]
+        for n in nodes:
+            if isinstance(n, str) and joined and isinstance(joined[-1], str):
+                joined[-1] += n
+            else:
+                joined.append(n)
+        nodes, rows = joined, [[[]]]
+        for i, n in enumerate(nodes):
+            if isinstance(n, Cmd) and n.name == '\\':
+                rows.append([[]])
+            elif isinstance(n, str):
+                if i and isinstance(nodes[i - 1], Cmd) and nodes[i - 1].name == '\\':
+                    n = re.sub(r'^\s*\[[^\]]*\]', '', n)              # \\\\[2ex]
+                first, *more = n.split('&')
+                rows[-1][-1].append(first)
+                rows[-1] += [[x] for x in more]
+            elif not (isinstance(n, Cmd) and n.name in ('caption', 'toprule', 'midrule', 'bottomrule', 'hline')):
+                rows[-1][-1].append(n)
+        out = []
+        for row in rows:
+            runs = []
+            for cell in row:
+                r = self._trim({'runs': self.runs(cell, in_note)})['runs']
+                if r and runs:
+                    self._add(runs, ' ' if isinstance(runs[-1], str) and runs[-1].endswith(':') else ' — ')
+                for x in r:
+                    self._add(runs, x)
+            if runs:
+                out.append({'kind': 'li', 'runs': runs})
+        return out
 
     @staticmethod
     def _add(runs, r):
@@ -533,16 +673,16 @@ class Writer:
             return [[STYLES[n], run(a[0]), None]]
         if n == 'textcolor' and len(a) == 2:
             return [['diff' if plain(a[0]) == 'red' else '', run(a[1]), None]]
-        if n in ('texttt', 'textsc') and a:
+        if n in ('texttt', 'textsc', 'MS', 'MScite', 'textgreek', 'textbengali', 'texttamil') and a:
             return run(a[0])
         if n in ('se', 'saneng', 'sepl', 'sed', 'sanengdev') and len(a) == 2:
             skt = ['dev' if n in ('sed', 'sanengdev') else 'em', run(a[0]), None]
             return [*run(a[1]), 's' if n == 'sepl' else '', ' (', skt, ')']
         if n == 'seEngOnly' and len(a) == 2:
             return run(a[1])
-        if n in ('gls', 'Gls', 'glspl', 'Glspl', 'egls') and a:
+        if n in ('gls', 'Gls', 'glspl', 'Glspl', 'glsplural', 'egls') and a:
             key = unicodedata.normalize('NFC', plain(a[0]))
-            r = self._name(key, n.lower() == 'glspl', n[0] == 'G')
+            r = self._name(key, n.lower() in ('glspl', 'glsplural'), n[0] == 'G')
             return [r, ' (', ['em', [key], None], ')'] if n == 'egls' else [r]
         if n in EDITIONS and len(a) == 2:
             ref = self.cite(EDITIONS[n], None, run(a[1]))
@@ -569,8 +709,15 @@ class Writer:
         elif n in ('ref', 'pageref') and a:
             num = self.labels.get(plain(a[0]))
             return [['ref', [num[n == 'pageref']], 'The number in the PDF when it was last made']] if num and num[n == 'pageref'] else ['??']
-        elif n == 'b' and a:
-            return [unicodedata.normalize('NFC', plain(a[0]) + '\u0331')]
+        elif n == 'volcites' and a:
+            r = []
+            for key, (vol, pages) in zip(a, c.opts):
+                where = [*run(vol), *([', '] if vol and pages else []), *run(pages)]
+                r += [*(['; '] if r else []), *self.cite(plain(key), None, where)]
+        elif n == 'frac' and len(a) == 2:
+            return [f' {plain(a[0])}/{plain(a[1])}']
+        elif n in ACCENTS and a:
+            return [unicodedata.normalize('NFC', plain(a[0]) + ACCENTS[n])]
         elif n == 'href' and len(a) == 2:
             return run(a[1])
         elif n == 'url' and a:
@@ -593,6 +740,7 @@ HEADINGS = {'section', 'subsection', 'subsubsection', 'paragraph'}
 def read_items(tex: str) -> list:
     """The items of the translation: [{'label', 'keys', 'line', 'headings': [nodes], 'body': [nodes]}]."""
     text, lines = strip_comments(tex)
+    text = blank_definitions(text)
     tree = Reader(text).nodes()
     items, headings = [], []
 
@@ -600,11 +748,26 @@ def read_items(tex: str) -> list:
         return any((isinstance(n, Cmd) and n.name == 'item' and n.opts) or (isinstance(n, Env) and n.name in THROUGH and has_items(n.body))
                    for n in nodes)
 
-    def walk(nodes):
+    def goes_on(nodes):
+        """Whether a list or quotation in an item holds the next items of the translation: it was not closed before them."""
+        here = [k[0] for k in items[-1]['keys']] if items else []
         for n in nodes:
             if isinstance(n, Cmd) and n.name == 'item':
+                k = label_keys(plain(n.opts[0])) if n.opts else []
+                return bool(k and here and here[-1] <= k[0][0] <= here[-1] + 9)
+            if isinstance(n, Env) and goes_on(n.body):
+                return True
+        return False
+
+    def walk(nodes):
+        for n in nodes:
+            if isinstance(n, Env) and n.name in QUOTES | LISTS and goes_on(n.body):
+                walk(n.body)
+            elif isinstance(n, Cmd) and n.name == 'item':
                 label = plain(n.opts[0]) if n.opts else ''
-                items.append({'label': label, 'keys': label_keys(label), 'line': lines[n.pos], 'headings': list(headings), 'body': []})
+                # 3.3.7--8 in chapter 3.3; a number with three parts has no other meaning
+                number = re.sub(r'^[1-6]\.\d+\.(?=\d)', '', label)
+                items.append({'label': label, 'number': number, 'keys': label_keys(number), 'line': lines[n.pos], 'headings': list(headings), 'body': []})
                 headings.clear()
             elif isinstance(n, Cmd) and n.name in HEADINGS and n.args:
                 headings.append(n.args[0])
@@ -622,6 +785,31 @@ def read_items(tex: str) -> list:
                     lists(n.body)
     lists(tree)
     return items
+
+
+def renumber(items: list, chapter: tuple) -> list:
+    """The same items, with the passages of the edition where the labels do not name them (see _PRINTED and _OTHER)."""
+    table = _OTHER.get(chapter, {})
+    if chapter in _PRINTED:
+        ids = _PRINTED[chapter].split()
+        table = {str(n): i for n, i in enumerate(ids, 1)}
+    labels = {it['label'] for it in items}
+    if chapter in _PRINTED:                                           # some labels stand for several: 6--8ab
+        there = max((k[0] for it in items for k in it['keys']), default=0) == len(ids)
+    else:
+        there = set(table) <= labels
+    if not table or not there:
+        return items
+    out = []
+    for it in items:
+        number = it['number']
+        if chapter in _PRINTED:
+            parts = [table[str(k[0])] for k in it['keys'] if str(k[0]) in table and k[1] != '*']
+            number = ', '.join(dict.fromkeys(parts)) or number
+        else:
+            number = table.get(it['label'], number)
+        out.append({**it, 'number': number, 'keys': label_keys(number)})
+    return out
 
 
 _kept = {}        # the files as last read: {(kind, paths): (their times, the content)}
@@ -660,10 +848,9 @@ def lookup(folder: Path, ids: list) -> dict:
             p['state'] = 'no-file'
             continue
         p['file'] = f.name
-        key = parse_key(m[3])
-        items = _cached('chapter', [f], lambda fs: read_items(fs[0].read_text(encoding='utf-8', errors='replace')))
-        found = [(n, it) for n, it in enumerate(items) if key and any(same_passage(key, k) for k in it['keys'])]
-        for n, it in found:
+        items = _cached('chapter', [f], lambda fs: renumber(read_items(fs[0].read_text(encoding='utf-8', errors='replace')), ch))
+        for n in items_for(m[3], items):
+            it = items[n]
             if (ch, n) in given:
                 p['state'] = 'ok'
                 continue
@@ -672,6 +859,6 @@ def lookup(folder: Path, ids: list) -> dict:
             blocks = w.blocks(it['body'])
             shown = any(not (isinstance(r, list) and r[0] == 'query') for b in blocks for r in b['runs'])
             p['state'] = 'ok' if shown or p['state'] == 'ok' else 'empty'
-            p['items'].append({'label': typeset(it['label']), 'line': it['line'], 'blocks': blocks, 'notes': w.notes,
+            p['items'].append({'label': typeset(it['label']), 'number': typeset(it['number']), 'line': it['line'], 'blocks': blocks, 'notes': w.notes,
                                'headings': [Writer(gloss, bib, labels, unknown).runs(h) for h in it['headings']]})
     return {'folder': str(folder), 'passages': out, 'unknown': sorted(unknown)}

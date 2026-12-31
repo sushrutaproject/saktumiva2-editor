@@ -38,7 +38,7 @@ def test_opens_follows_and_closes(translated, page):  # noqa: F811
     body(page).locator('.t-li').first.wait_for()
     item(page, 'SS.3.2.2').click()
     body(page).get_by_text('no translation with this number').wait_for()
-    item(page, 'SS.3.1.1').click()
+    item(page, 'SS.3.10.1').click()
     body(page).get_by_text('This is a trial').wait_for()
 
     item(page, 'SS.3.2.10.add2').click()                        # several passages, translated together

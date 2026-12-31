@@ -49,7 +49,7 @@ const WHY = {
   none: 'There is no translation with this number.',
   empty: 'The number is there, but the passage has not been translated yet.',
   'no-file': 'There is no translation of this chapter yet.',
-  'not-in-trial': 'This is a trial: only Śārīrasthāna 2 can be shown so far.'
+  'not-in-trial': 'This is a trial: only the chapters starred on the website can be shown so far.'
 };
 const inDeva = () => S.prefs?.script === 'deva';
 const textOf = r => typeof r === 'string' ? r : Array.isArray(r[1]) ? r[1].map(textOf).join('') : '';

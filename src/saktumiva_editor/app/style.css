@@ -205,6 +205,7 @@ body.dragging-window { user-select: none; }
 #trans-body .t-li { margin-left: 1.2em; } #trans-body .t-li::before { content: '•'; float: left; margin-left: -1em; color: var(--muted); }
 .t-pid { font: 600 13px var(--sans); color: var(--muted); margin: 12px 0 4px; }
 .t-heading { font-style: italic; color: var(--muted); margin: 2px 0 6px; }
+#trans-body .t-unchecked { font: 12px/1.4 var(--sans); border-left: 3px solid var(--accent); padding-left: 8px; }
 .t-label { font: 12px var(--sans); color: var(--muted); margin: 0 0 4px; }
 .t-em, .t-dev { font-style: italic; } .t-dev[lang="sa-Deva"] { font-style: normal; font-family: var(--deva), var(--serif); }
 .t-b { font-weight: 600; } .t-gls { cursor: help; } .t-cite[title] { cursor: help; }

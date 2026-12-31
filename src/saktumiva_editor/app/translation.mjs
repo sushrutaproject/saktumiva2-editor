@@ -49,7 +49,7 @@ const WHY = {
   none: 'There is no translation with this number.',
   empty: 'The number is there, but the passage has not been translated yet.',
   'no-file': 'There is no translation of this chapter yet.',
-  'not-in-trial': 'This is a trial: only the chapters starred on the website can be shown so far.'
+  'not-starred': 'This chapter is not starred in _data/sthanas.yml, so its translation is not shown.'
 };
 const inDeva = () => S.prefs?.script === 'deva';
 const textOf = r => typeof r === 'string' ? r : Array.isArray(r[1]) ? r[1].map(textOf).join('') : '';
@@ -90,6 +90,9 @@ function content(res) {
       out.push(...item(it, p.id));
       places.push(`${p.file}, line ${it.line}`);
     }
+  }
+  if (res.passages.some(p => p.file && !p.checked)) {
+    out.unshift(h('p', {class: 't-unchecked'}, 'Numbering not yet checked in this chapter: compare the translation with the Sanskrit, it may belong to another passage.'));
   }
   if (places.length) out.push(h('p', {class: 't-source muted'}, `${places[0]}${places.length > 1 ? ' and further' : ''}. To change the translation, edit it there.`));
   if (res.unknown.length) out.push(h('p', {class: 't-source muted'}, `LaTeX commands not known here: ${res.unknown.join(' ')}`));

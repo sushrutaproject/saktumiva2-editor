@@ -18,10 +18,11 @@ import re
 import unicodedata
 from pathlib import Path
 
-# The chapters that can be shown: those starred on the edition's website (_data/sthanas.yml). This is a trial: the
-# others have not been checked, and where their numbers are not those of the edition the wrong passage would be shown.
-TRIAL_CHAPTERS = {*((1, a) for a in (1, 2, 6, 13, 14, 16)), (2, 1), *((3, a) for a in (1, 2, 3, 4, 9)), (4, 4),
-                  *((5, a) for a in range(1, 9)), (6, 64)}
+# The chapters whose numbers have been compared with those of the edition. In others the wrong passage could be shown, and
+# the window says so. Which chapters are shown is decided by the stars in _data/sthanas.yml (see `starred`); in a project
+# without that file, only these are.
+CHECKED = {*((1, a) for a in (1, 6, 13, 14, 16)), (2, 1), *((3, a) for a in (1, 2, 3, 4, 9)), (4, 4),
+           *((5, a) for a in range(1, 9)), (6, 64)}
 
 # The translation has these two chapters in the order of the Nepalese manuscripts, the edition numbers them as the
 # vulgate does: SS.5.6 is in the file  translation 5-07.tex.
@@ -70,6 +71,28 @@ def find_folder(root: Path, chosen=None):
     except OSError:
         near = [root / 'translation']
     return next((p for p in near if is_translation(p)), None)
+
+
+def starred(root: Path) -> set:
+    """The chapters starred for the website in the project's _data/sthanas.yml: {(1, 1), (1, 2), ...}. The lines read are
+
+        - code: 1
+          starred: [1, 2, 6]
+
+    Without that file: CHECKED."""
+    try:
+        text = (root / '_data' / 'sthanas.yml').read_text(encoding='utf-8')
+    except (OSError, UnicodeDecodeError):
+        return CHECKED
+    text = re.sub(r'(^|\s)#.*', r'\1', text)
+    out, codes = set(), False
+    for entry in re.split(r'^(?=-\s)', text, flags=re.M):
+        code = re.search(r'^[-\s]\s*code:\s*["\']?(\d+)', entry, re.M)
+        stars = re.search(r'^[-\s]\s*starred:\s*(\[[^\]:]*\]|(?:\n\s+-\s*\d+[ \t]*)+)', entry, re.M)
+        codes = codes or bool(code)
+        if code and stars:
+            out |= {(int(code[1]), int(a)) for a in re.findall(r'\d+', stars[1])}
+    return out if codes else CHECKED
 
 
 def chapter_file(folder: Path, sthana: int, adhyaya: int) -> Path:
@@ -823,25 +846,27 @@ def _cached(kind, files, read):
     return _kept[kind][1]
 
 
-def lookup(folder: Path, ids: list) -> dict:
+def lookup(folder: Path, ids: list, chapters=None) -> dict:
     """The translation of the passages with these xml:ids:
-    {'folder', 'passages': [{'id', 'state', 'file', 'items': [{'label', 'line', 'headings', 'blocks', 'notes'}]}], 'unknown'}.
+    {'folder', 'passages': [{'id', 'state', 'file', 'checked', 'items': [{'label', 'line', 'headings', 'blocks', 'notes'}]}], 'unknown'}.
     An item that stands for several of the passages is given once, with the first. state: 'ok', 'empty' (the number is in the
-    file, but nothing is written there), 'none' (no such number), 'no-file', 'not-in-trial'."""
+    file, but nothing is written there), 'none' (no such number), 'no-file', 'not-starred' (not one of `chapters`, if
+    these are given). checked: whether the chapter's numbers have been compared with the edition's."""
     gloss = _cached('gloss', sorted(folder.glob('*.glstex')), read_glossary)
     bibs = [f for f in sorted(folder.glob('*.bib'))]
     bib = _cached('bib', bibs, lambda fs: {k: v for f in fs for k, v in read_bibliography(f).items()})
     labels = _cached('labels', [*sorted(folder.glob('*.aux')), *sorted((folder / 'chapters').glob('*.aux'))], read_labels)
     out, unknown, given = [], set(), set()
     for pid in ids:
-        p = {'id': pid, 'state': 'none', 'file': None, 'items': []}
+        p = {'id': pid, 'state': 'none', 'file': None, 'checked': True, 'items': []}
         out.append(p)
         m = ID_RE.match(pid)
         if not m:
             continue
         ch = (int(m[1]), int(m[2]))
-        if ch not in TRIAL_CHAPTERS:
-            p['state'] = 'not-in-trial'
+        p['checked'] = ch in CHECKED
+        if chapters is not None and ch not in chapters:
+            p['state'] = 'not-starred'
             continue
         f = chapter_file(folder, *ch)
         if not f.is_file():

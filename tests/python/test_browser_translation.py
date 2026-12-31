@@ -39,7 +39,7 @@ def test_opens_follows_and_closes(translated, page):  # noqa: F811
     item(page, 'SS.3.2.2').click()
     body(page).get_by_text('no translation with this number').wait_for()
     item(page, 'SS.3.10.1').click()
-    body(page).get_by_text('This is a trial').wait_for()
+    body(page).get_by_text('This chapter is not starred').wait_for()
 
     item(page, 'SS.3.2.10.add2').click()                        # several passages, translated together
     item(page, 'SS.3.2.10.add3').click(modifiers=['Shift'])
@@ -61,3 +61,19 @@ def test_a_change_in_the_latex_is_shown_on_coming_back(translated, page):  # noq
     f.write_text(f.read_text(encoding='utf-8').replace('Now the chapter', 'Here begins the chapter'), encoding='utf-8')
     page.evaluate("window.dispatchEvent(new Event('focus'))")
     body(page).get_by_text('Here begins the chapter').wait_for()
+
+
+def test_a_star_in_sthanas_yml_is_enough(translated, sushruta, page):  # noqa: F811
+    page.locator('#btn-trans').wait_for()
+    (translated / 'chapters' / 'translation 3-10.tex').write_text('\\begin{translation}\\item[1] Ten.\\end{translation}', encoding='utf-8')
+    item(page, 'SS.3.10.1').click()
+    page.locator('#btn-trans').click()
+    body(page).get_by_text('This chapter is not starred').wait_for()
+    (sushruta / '_data').mkdir()
+    (sushruta / '_data' / 'sthanas.yml').write_text('- code: 3\n  starred: [2, 10]\n', encoding='utf-8')
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    body(page).get_by_text('Ten.').wait_for()
+    assert body(page).locator('.t-unchecked').count() == 1      # its numbers have not been compared with the edition's
+    item(page, 'SS.3.2.1').click()
+    body(page).get_by_text('Now the chapter').wait_for()
+    assert body(page).locator('.t-unchecked').count() == 0

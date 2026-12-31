@@ -155,9 +155,11 @@ to git" until a later commit succeeds. Work cycle: edit → Publish → check th
   folder beside it, that has files named `chapters/translation 3-02.tex` (sthāna 3, adhyāya 2); `"translation": "../../path"` in
   `editor.config.json` names another. In the file, `\item[3]` in the `translation` environment is the passage `SS.3.2.3`;
   `\item[10.add2--3]` and `\item[40d--41abc]` stand for several. The names of plants come from the `.glstex` files and the citations from
-  the `.bib` file in the same folder. The button is not shown if there is no translation. So far
-  only the chapters starred on the edition's website are shown (`TRIAL_CHAPTERS` in `translation.py`). In a few of them the translation counts
-  the passages differently from the edition; tables in the same file (`FILES`, `_PRINTED`, `_OTHER`) say which passage is meant.
+  the `.bib` file in the same folder. The button is not shown if there is no translation. Only
+  the chapters starred for the edition's website, in `_data/sthanas.yml`, are shown: `starred: [1, 2, 6]`. A change there is seen when you
+  come back to the editor. In a few chapters the translation counts the passages differently from the edition; tables in `translation.py`
+  (`FILES`, `_PRINTED`, `_OTHER`) say which passage is meant. Chapters not listed there under `CHECKED` have not been compared
+  with the edition, and the window says so.
 * **Correct alignment** (button above the apparatus, or key A): shows how the witnesses are lined
   up, one column per apparatus entry. **join** merges a column with the next; click between two
   syllables of the edition row to split a column; **‹ ›** move one witness's syllable into the

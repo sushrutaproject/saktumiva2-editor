@@ -575,7 +575,7 @@ class Handler(SimpleHTTPRequestHandler):
         if not ids:
             return self._json({'ok': True, 'found': True, 'folder': str(folder)})
         try:
-            return self._json({'ok': True, 'found': True, **translation.lookup(folder, ids)})
+            return self._json({'ok': True, 'found': True, **translation.lookup(folder, ids, translation.starred(root))})
         except (OSError, RecursionError) as e:
             return self._json({'ok': False, 'errors': [f'The translation could not be read: {e}']}, 500)
 

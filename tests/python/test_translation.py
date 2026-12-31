@@ -72,9 +72,26 @@ def test_several_passages_and_gaps(translated):  # noqa: F811
     assert [i['label'] for i in read(translated, '10.add3')['passages'][0]['items']] == ['10.add2–3']
 
 
-def test_only_the_trial_chapters(translated):  # noqa: F811
-    r = T.lookup(translated, ['SS.3.10.1', 'SS.3.1.1', 'nonsense', 'SS.3.2.trailer'])
-    assert [p['state'] for p in r['passages']] == ['not-in-trial', 'no-file', 'none', 'none']
+def test_only_the_starred_chapters(translated):  # noqa: F811
+    r = T.lookup(translated, ['SS.3.10.1', 'SS.3.1.1', 'nonsense', 'SS.3.2.trailer'], {(3, 1), (3, 2)})
+    assert [p['state'] for p in r['passages']] == ['not-starred', 'no-file', 'none', 'none']
+    chapter(translated, '3-10', '\\item[1] Ten.')
+    ten, two = T.lookup(translated, ['SS.3.10.1', 'SS.3.2.1'], {(3, 10), (3, 2)})['passages']
+    assert (ten['state'], ten['checked']) == ('ok', False) and two['checked']
+
+
+@pytest.mark.parametrize('text, stars', [
+    ('# starred: [9]\n\n- code: 1\n  name: S  # starred: [8]\n  starred: [1, 2]  # 3\n  volumes:\n    - label: 1–31\n'
+     '- code: 3\n  starred: []\n- code: 6\n  starred: [64]\n', {(1, 1), (1, 2), (6, 64)}),
+    ('- name: S\n  starred:\n    - 4\n    - 15  # new\n  code: "4"\n- code: 5\n  starred: [1,\n    2]\n', {(4, 4), (4, 15), (5, 1), (5, 2)}),
+    ('- code: 1\n  starred: [1, 2\n  volumes: [3]\n- code: 2\n  starred: [1]\n', {(2, 1)}),      # half written
+    ('- code: 1\n', set()), ('', T.CHECKED), (None, T.CHECKED),
+])
+def test_the_stars_in_sthanas_yml(tmp_path, text, stars):
+    (tmp_path / '_data').mkdir()
+    if text is not None:
+        (tmp_path / '_data' / 'sthanas.yml').write_text(text, encoding='utf-8')
+    assert T.starred(tmp_path) == stars
 
 
 def chapter(folder, name, body):

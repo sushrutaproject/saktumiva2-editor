@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1 (30 December 2026)
+
+* **Translation**: the editor now reads the list of starred chapters from `_data/sthanas.yml` in the project, so that a star
+  there is enough to show the translation of a chapter. No restart is needed: come back to the editor window. For a
+  chapter whose numbering has not been compared with that of the edition, the window says so.
+
 ## 0.20.0 (30 December 2026)
 
 * **Translation** (a trial): if the edition has a translation written in LaTeX, **Translation** in the top bar (or the
